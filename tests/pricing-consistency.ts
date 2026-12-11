@@ -67,6 +67,17 @@ const quickCheckRoute = fs.readFileSync(path.join(root, 'app/api/quick-check/rou
 ok('quick-check creates the Razorpay order from SINGLE_CHECK_PRICE_PAISE, not a bare number',
     (quickCheckRoute.match(/amount:\s*SINGLE_CHECK_PRICE_PAISE/g) ?? []).length >= 2);
 
+// The assertion above checked the order and passed while the `payments` row
+// beside it still said `amount: 99`. The gateway took ₹49 for the first sale
+// ever and the database booked ₹99, so every revenue figure read from that
+// table was doubled. Charge and record must come from the same constant, and
+// no bare amount literal may survive anywhere in the route.
+ok('quick-check records the payment at SINGLE_CHECK_PRICE_RUPEES',
+    /amount:\s*SINGLE_CHECK_PRICE_RUPEES,/.test(quickCheckRoute));
+ok('no bare amount literal survives in quick-check',
+    !/\bamount:\s*\d/.test(quickCheckRoute),
+    quickCheckRoute.match(/\bamount:\s*\d[\d_]*/g));
+
 const singleCheckUiFiles = [
     'components/CheckResultPreview.tsx',
     'components/InvoiceForm.tsx',

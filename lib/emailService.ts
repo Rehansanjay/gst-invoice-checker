@@ -7,7 +7,8 @@ function getResend() { return new Resend(process.env.RESEND_API_KEY!); }
 export async function sendEmailReport(
   email: string,
   validationResult: ValidationResult,
-  checkId: string
+  checkId: string,
+  invoiceNumber?: string
 ) {
   try {
     const { healthScore, riskLevel, issuesFound } = validationResult;
@@ -93,6 +94,25 @@ export async function sendEmailReport(
 </html>
     `;
 
+    // Attach the PDF — that is what a customer forwards to a buyer or hands to
+    // their accountant; an HTML email is not a document.
+    //
+    // Generated in its own try: pdfkit reads font files from disk, which is
+    // exactly what works locally and fails on a serverless build. If it fails
+    // the report still goes out as HTML. Losing the attachment is a
+    // disappointment; losing the email someone paid for is not acceptable.
+    let attachments: { filename: string; content: Buffer }[] | undefined;
+    try {
+      const { generatePDF } = await import('@/lib/generatePDF');
+      const pdf = await generatePDF(validationResult, invoiceNumber || checkId);
+      attachments = [{
+        filename: `invoice-report-${(invoiceNumber || checkId).replace(/[^a-zA-Z0-9._-]/g, '-')}.pdf`,
+        content: pdf,
+      }];
+    } catch (pdfError) {
+      console.error(`PDF generation failed for check ${checkId}, sending without it:`, pdfError);
+    }
+
     await getResend().emails.send({
       // For local/testing: Resend's built-in sender works without domain verification
       // For production: verify invoicecheck.in in Resend dashboard and switch to:
@@ -101,9 +121,10 @@ export async function sendEmailReport(
       to: email,
       subject: `${riskEmoji} Invoice Validation Report - ${riskLevel.toUpperCase()} RISK`,
       html: htmlContent,
+      ...(attachments ? { attachments } : {}),
     });
 
-    console.log(`✅ Email sent to ${email} for check ${checkId}`);
+    console.log(`✅ Email sent to ${email} for check ${checkId}${attachments ? ' with PDF' : ' (no PDF)'}`);
   } catch (error) {
     console.error('❌ Email sending failed:', error);
     throw error;

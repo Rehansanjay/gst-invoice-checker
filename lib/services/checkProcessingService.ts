@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { validateInvoice } from '@/lib/services/validationService';
 import { sendEmailReport } from '@/lib/emailService';
 import { getGstinStatus } from '@/lib/services/gstinStatusService';
+import type { ParsedInvoice } from '@/types';
 
 export async function processInvoiceCheck(
     checkId: string,
@@ -63,7 +64,15 @@ export async function processInvoiceCheck(
     }
 
     // 4. Build Invoice Data
-    const invoiceData = {
+    //
+    // parsed_data is the only complete copy of the invoice: there are no
+    // columns for invoiceType, placeOfSupply or reverseCharge, so rebuilding
+    // from columns drops all three. reverseChargeRule is
+    // `if (invoice.reverseCharge === true)` — without the flag the paid report
+    // cannot raise the reverse-charge finding the free preview just showed.
+    // Rows saved before parsed_data was written fall back to the columns;
+    // their compliance fields are gone and nothing can recover them.
+    const invoiceData = (check.parsed_data as ParsedInvoice | null) ?? {
         invoiceNumber: check.invoice_number,
         invoiceDate: check.invoice_date,
         supplierGSTIN: check.supplier_gstin,
@@ -101,6 +110,9 @@ export async function processInvoiceCheck(
             checks_passed: validationResult.checksPassed,
             validation_result: validationResult,
             processing_time_ms: processingTime,
+            // status said 'completed' while completed_at stayed null on every
+            // row, so there was no record of when the paid step finished.
+            completed_at: new Date().toISOString(),
         })
         .eq('id', checkId);
 
@@ -118,10 +130,27 @@ export async function processInvoiceCheck(
         reportEmail = userData?.email;
     }
 
+    // Fire-and-forget so a Resend outage can never cost someone the report on
+    // screen — but the outcome is recorded, or report_email_sent stays false
+    // on every row and a failed send looks the same as an address never asked
+    // for. Until now both were true of every check: email_logs held zero rows.
     if (reportEmail) {
-        sendEmailReport(reportEmail, validationResult, checkId).catch((err) =>
-            console.error('[ProcessingService] Email failed (non-blocking):', err)
-        );
+        sendEmailReport(reportEmail, validationResult, checkId, invoiceData.invoiceNumber)
+            .then(() => supabaseAdmin
+                .from('checks')
+                .update({
+                    report_email: reportEmail,
+                    report_email_sent: true,
+                    report_email_sent_at: new Date().toISOString(),
+                })
+                .eq('id', checkId))
+            .catch((err) => {
+                console.error('[ProcessingService] Email failed (non-blocking):', err);
+                return supabaseAdmin
+                    .from('checks')
+                    .update({ report_email: reportEmail, report_email_sent: false })
+                    .eq('id', checkId);
+            });
     }
 
     return {

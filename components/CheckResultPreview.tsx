@@ -1,14 +1,30 @@
 'use client';
 
+import { useState } from 'react';
 import { PreviewResult } from '@/types';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Lock, Zap, AlertTriangle, AlertCircle, Info, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { SINGLE_CHECK_PRICE_RUPEES } from '@/lib/pricing';
 
 interface CheckResultPreviewProps {
     result: PreviewResult;
-    onUnlock: () => void;
+    /** Receives the address the report should go to ('' only if not required). */
+    onUnlock: (reportEmail: string) => void;
     isProcessing: boolean;
+    /**
+     * Ask a guest where to send the report before taking their money.
+     *
+     * A delivery requirement, not a growth tactic. The one person who has ever
+     * paid read the report on screen, closed the tab, and kept nothing — no
+     * PDF for their accountant, and no way for us to reach them.
+     * checkProcessingService has always tried to email the report, gated on
+     * checks.guest_email, and CheckTool sent '' — so email_logs held zero rows
+     * and no check ever carried an address.
+     */
+    requireEmail?: boolean;
+    /** A signed-in user's address, so nobody is asked for what we already have. */
+    defaultEmail?: string;
     /** Invoice total, used to frame the unlock price against what is actually at stake. */
     invoiceTotal?: number;
     /** Total tax on the invoice — the ITC amount the financial hook names. */
@@ -81,7 +97,14 @@ export default function CheckResultPreview({
     supplierGstin,
     buyerGstin,
     taxableAmount,
+    requireEmail = false,
+    defaultEmail = '',
 }: CheckResultPreviewProps) {
+    const [reportEmail, setReportEmail] = useState(defaultEmail);
+    const [emailTouched, setEmailTouched] = useState(false);
+    const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(reportEmail.trim());
+    const emailMissing = requireEmail && !emailOk;
+    const showEmailError = emailTouched && emailMissing;
     const {
         healthScore,
         scoreBreakdown,
@@ -326,9 +349,48 @@ export default function CheckResultPreview({
                     </p>
                 )}
 
+                {requireEmail && (
+                    <div className="mx-auto mb-4 max-w-sm text-left">
+                        <label htmlFor="report-email" className="mb-1.5 block text-sm font-semibold text-slate-800">
+                            Where should we send the report?
+                        </label>
+                        <Input
+                            id="report-email"
+                            type="email"
+                            inputMode="email"
+                            autoComplete="email"
+                            placeholder="you@company.com"
+                            value={reportEmail}
+                            onChange={(e) => setReportEmail(e.target.value)}
+                            onBlur={() => setEmailTouched(true)}
+                            aria-invalid={showEmailError}
+                            aria-describedby={showEmailError ? 'report-email-error' : 'report-email-hint'}
+                            className={showEmailError ? 'border-red-400 focus-visible:ring-red-400' : undefined}
+                        />
+                        {showEmailError ? (
+                            <p id="report-email-error" className="mt-1.5 text-xs text-red-600">
+                                Enter an email address so the report can reach you.
+                            </p>
+                        ) : (
+                            <p id="report-email-hint" className="mt-1.5 text-xs text-slate-500">
+                                The PDF is emailed to you as well as shown here, so you have a copy
+                                to send your buyer or CA.
+                            </p>
+                        )}
+                    </div>
+                )}
+
                 <Button
                     size="lg"
-                    onClick={onUnlock}
+                    onClick={() => {
+                        if (emailMissing) {
+                            setEmailTouched(true);
+                            return;
+                        }
+                        onUnlock(reportEmail.trim());
+                    }}
+                    // Not disabled on a missing email: a dead button explains
+                    // nothing. Let it be pressed and say why.
                     disabled={isProcessing}
                     className="h-12 w-full max-w-sm text-base font-bold"
                 >

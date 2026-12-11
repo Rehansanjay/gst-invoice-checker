@@ -4,10 +4,18 @@ import Razorpay from 'razorpay';
 import { z } from 'zod';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { invoiceDataSchema } from '@/lib/schemas';
-import { SINGLE_CHECK_PRICE_PAISE } from '@/lib/pricing';
+import { SINGLE_CHECK_PRICE_PAISE, SINGLE_CHECK_PRICE_RUPEES } from '@/lib/pricing';
 
 const quickCheckSchema = z.object({
-    guestEmail: z.string().email().optional().or(z.literal('')).nullable(),
+    // Required, and the message is shown to the visitor.
+    //
+    // It was optional and CheckTool sent '' — so the report had nowhere to go.
+    // checkProcessingService has always tried to email it, gated on this
+    // value; with no address the first paying customer kept nothing but a
+    // browser tab. /api/unpaid-invoice/order settled this already for the
+    // certificate: no account, but an email, because it is the only identifier
+    // delivery needs.
+    guestEmail: z.string().email('A valid email is needed to send the report.').max(200),
     invoiceData: invoiceDataSchema,
     // The `checks` row /api/preview-check already inserted for this guest
     // run, if that save succeeded — reused below instead of inserting a
@@ -39,7 +47,13 @@ export async function POST(request: NextRequest) {
 
         const result = quickCheckSchema.safeParse(body);
         if (!result.success) {
-            return NextResponse.json({ error: 'Invalid input', details: result.error.format() }, { status: 400 });
+            // The email is now the likeliest field to fail, and CheckTool shows
+            // this string verbatim — "Invalid input" is nothing a visitor can act on.
+            const emailIssue = result.error.issues.find((i) => i.path[0] === 'guestEmail');
+            return NextResponse.json(
+                { error: emailIssue?.message ?? 'Invalid input', details: result.error.format() },
+                { status: 400 }
+            );
         }
 
         const { invoiceData, guestEmail, checkId, isOwnerTest, utm_source, utm_medium, utm_campaign, ref_code } = result.data;
@@ -107,7 +121,11 @@ export async function POST(request: NextRequest) {
             .from('payments')
             .insert({
                 razorpay_order_id: order.id,
-                amount: 99,
+                // Must be the price the order above was created at. This stayed
+                // a literal 99 when the order moved to SINGLE_CHECK_PRICE_PAISE,
+                // so the first sale — ₹49 at the gateway — is recorded as ₹99,
+                // and every revenue figure read from this table is doubled.
+                amount: SINGLE_CHECK_PRICE_RUPEES,
                 payment_type: 'quick_check',
                 package_type: 'single',
                 customer_email: guestEmail || null,
@@ -139,8 +157,12 @@ export async function POST(request: NextRequest) {
             ? supabaseAdmin
                 .from('checks')
                 .update({
-                    guest_email: guestEmail || null,
+                    guest_email: guestEmail,
                     payment_id: payment.id,
+                    // Written here as well as by preview-check, so a row saved
+                    // before parsed_data existed is complete by the time
+                    // checkProcessingService re-validates it.
+                    parsed_data: invoiceData,
                     status: 'pending',
                     utm_source: resolvedUtmSource,
                     utm_medium: utm_medium || null,
@@ -154,7 +176,7 @@ export async function POST(request: NextRequest) {
                 .from('checks')
                 .insert({
                     check_type: 'quick',
-                    guest_email: guestEmail || null,
+                    guest_email: guestEmail,
                     guest_ip: request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || null,
                     invoice_number: invoiceData.invoiceNumber,
                     invoice_date: invoiceData.invoiceDate,
@@ -164,6 +186,9 @@ export async function POST(request: NextRequest) {
                     taxable_total_amount: invoiceData.taxableTotalAmount,
                     total_tax_amount: invoiceData.totalTaxAmount,
                     invoice_total_amount: invoiceData.invoiceTotalAmount,
+                    // The whole invoice: there are no columns for invoiceType,
+                    // placeOfSupply or reverseCharge.
+                    parsed_data: invoiceData,
                     payment_id: payment.id,
                     status: 'pending',
                     // Attribution fields
