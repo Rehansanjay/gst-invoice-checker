@@ -342,11 +342,17 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
         handleSubmit(SAMPLE_INVOICE);
     };
 
-    const handleUnlockReport = async () => {
+    const handleUnlockReport = async (reportEmail: string) => {
         if (!invoiceDataForPayment) {
             toast.error('Session expired. Please re-enter details.');
             return;
         }
+
+        // A signed-in user's address comes from their account; a guest's from
+        // the field in the unlock panel. It has to reach /api/quick-check,
+        // which writes checks.guest_email — the column checkProcessingService
+        // reads to decide whether to send the report at all.
+        const deliveryEmail = (user?.email || reportEmail || '').trim();
 
         track('unlock_clicked', { item: 'single_check' });
         setIsProcessing(true);
@@ -357,7 +363,7 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
             console.log('Calling /api/quick-check...');
             const requestBody = {
                 invoiceData: invoiceDataForPayment,
-                guestEmail: '',
+                guestEmail: deliveryEmail,
                 // Reuses the row /api/preview-check already inserted, instead
                 // of /api/quick-check inserting a duplicate for the same check.
                 checkId: previewCheckId || undefined,
@@ -406,7 +412,15 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
                 description: `GST Invoice Validation — ₹${SINGLE_CHECK_PRICE_RUPEES}`,
                 image: 'https://invoicecheck.in/invoicecheck-logo.svg',
                 order_id: orderData.orderId,
-                prefill: guestPhone ? { contact: guestPhone } : undefined,
+                // Email is now collected before checkout. Without it Razorpay
+                // recorded the one paying customer as void@razorpay.com, its
+                // placeholder for "no address collected".
+                prefill: (deliveryEmail || guestPhone)
+                    ? {
+                        ...(deliveryEmail ? { email: deliveryEmail } : {}),
+                        ...(guestPhone ? { contact: guestPhone } : {}),
+                    }
+                    : undefined,
                 // Opens straight into UPI (QR / intent apps) — most guests are on
                 // mobile and already pay this way — while still listing cards,
                 // netbanking and wallets below it rather than hiding them.
@@ -557,6 +571,8 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
                             taxableAmount={invoiceDataForPayment?.taxableTotalAmount}
                             supplierGstin={invoiceDataForPayment?.supplierGSTIN}
                             buyerGstin={invoiceDataForPayment?.buyerGSTIN || undefined}
+                            requireEmail={!user}
+                            defaultEmail={user?.email ?? ''}
                         />
                     </div>
                     <div className="mx-auto mt-6 w-full max-w-3xl">

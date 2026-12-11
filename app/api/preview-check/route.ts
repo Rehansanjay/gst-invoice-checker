@@ -82,6 +82,13 @@ async function saveGuestCheck(
         taxable_total_amount: invoiceData.taxableTotalAmount,
         total_tax_amount: invoiceData.totalTaxAmount,
         invoice_total_amount: invoiceData.invoiceTotalAmount,
+        // The whole invoice, because the columns above are not all of it.
+        // There are no columns for invoiceType, placeOfSupply or
+        // reverseCharge, so when checkProcessingService re-validated this row
+        // after payment it rebuilt an invoice without them — and
+        // reverseChargeRule cannot fire without reverseCharge. parsed_data is
+        // an existing jsonb column nothing was writing.
+        parsed_data: invoiceData,
         invoice_hash: validationResult.invoiceHash,
         status: 'completed',
         health_score: validationResult.healthScore,
