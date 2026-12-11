@@ -1,15 +1,40 @@
 'use client';
 
+import { useState } from 'react';
 import { PreviewResult } from '@/types';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Lock, Zap, AlertTriangle, AlertCircle, Info, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { QUICK_CHECK_PRICE_LABEL } from '@/lib/pricing';
 
 interface CheckResultPreviewProps {
     result: PreviewResult;
-    onUnlock: () => void;
+    /** Receives the address the report should be sent to ('' when signed in). */
+    onUnlock: (reportEmail: string) => void;
     isProcessing: boolean;
-    /** Invoice total, used to frame the ₹99 against what is actually at stake. */
+    /**
+     * Ask a guest where to send the report before taking their money.
+     *
+     * Not a growth tactic — a delivery requirement. The one person who has paid
+     * for a check read it on screen, closed the tab, and kept nothing: no PDF,
+     * no copy to show their accountant, and no way for us to reach them. The
+     * send has existed in checkProcessingService all along, gated on
+     * `check.guest_email`, which /check hardcoded to '' — so email_logs held
+     * zero rows and not one of 43 checks ever carried an address.
+     */
+    requireEmail?: boolean;
+    /** A signed-in user's address, so nobody is asked for what we already have. */
+    defaultEmail?: string;
+    /** Invoice total, used to frame the price against what is actually at stake. */
     invoiceTotal?: number;
+    /**
+     * GST charged on the invoice. This, not the invoice total, is the number
+     * that justifies the price: the only person who has ever paid for a check
+     * had ₹1,74,600 of input tax credit riding on an invoice that charged tax
+     * on a reverse-charge supply. A line about the invoice being "worth
+     * ₹11,44,600" says nothing about what they stand to lose.
+     */
+    taxAtRisk?: number;
 }
 
 const SEVERITY_STYLES = {
@@ -65,7 +90,16 @@ export default function CheckResultPreview({
     onUnlock,
     isProcessing,
     invoiceTotal,
+    taxAtRisk,
+    requireEmail = false,
+    defaultEmail = '',
 }: CheckResultPreviewProps) {
+    const [reportEmail, setReportEmail] = useState(defaultEmail);
+    const [emailTouched, setEmailTouched] = useState(false);
+
+    const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(reportEmail.trim());
+    const emailMissing = requireEmail && !emailOk;
+    const showEmailError = emailTouched && emailMissing;
     const {
         healthScore,
         scoreBreakdown,
@@ -237,17 +271,69 @@ export default function CheckResultPreview({
 
             {/* ── Unlock ──────────────────────────────────────────────── */}
             <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8">
-                {!isClean && invoiceTotal !== undefined && invoiceTotal > 0 && (
+                {/* Lead with the tax, because that is the money in question. An
+                    invoice's value is the supplier's revenue; the GST on it is
+                    what the buyer claims back, and a defective invoice is what
+                    puts that claim in doubt. Fall back to the invoice value only
+                    for zero-tax invoices (exports, nil-rated, bills of supply),
+                    where there is no credit to lose. */}
+                {!isClean && taxAtRisk !== undefined && taxAtRisk > 0 ? (
+                    <p className="mb-4 text-sm text-slate-600">
+                        <span className="font-bold text-slate-900">{formatINR(taxAtRisk)}</span> of
+                        this invoice is GST. Input tax credit can be claimed only against a valid tax
+                        invoice under Section 16(2)(a) — which is exactly what these issues put in
+                        doubt.
+                    </p>
+                ) : !isClean && invoiceTotal !== undefined && invoiceTotal > 0 ? (
                     <p className="mb-4 text-sm text-slate-600">
                         This invoice is worth{' '}
-                        <span className="font-bold text-slate-900">{formatINR(invoiceTotal)}</span>.
-                        Marketplaces typically hold payment 2–7 days on invoices with errors like these.
+                        <span className="font-bold text-slate-900">{formatINR(invoiceTotal)}</span>,
+                        and a rejected invoice is not a paid one.
                     </p>
+                ) : null}
+
+                {requireEmail && (
+                    <div className="mx-auto mb-4 max-w-sm text-left">
+                        <label htmlFor="report-email" className="mb-1.5 block text-sm font-semibold text-slate-800">
+                            Where should we send the report?
+                        </label>
+                        <Input
+                            id="report-email"
+                            type="email"
+                            inputMode="email"
+                            autoComplete="email"
+                            placeholder="you@company.com"
+                            value={reportEmail}
+                            onChange={(e) => setReportEmail(e.target.value)}
+                            onBlur={() => setEmailTouched(true)}
+                            aria-invalid={showEmailError}
+                            aria-describedby={showEmailError ? 'report-email-error' : 'report-email-hint'}
+                            className={showEmailError ? 'border-red-400 focus-visible:ring-red-400' : undefined}
+                        />
+                        {showEmailError ? (
+                            <p id="report-email-error" className="mt-1.5 text-xs text-red-600">
+                                Enter an email address so the report can reach you.
+                            </p>
+                        ) : (
+                            <p id="report-email-hint" className="mt-1.5 text-xs text-slate-500">
+                                The PDF is emailed to you as well as shown here, so you have a copy
+                                to send your buyer or CA.
+                            </p>
+                        )}
+                    </div>
                 )}
 
                 <Button
                     size="lg"
-                    onClick={onUnlock}
+                    onClick={() => {
+                        if (emailMissing) {
+                            setEmailTouched(true);
+                            return;
+                        }
+                        onUnlock(reportEmail.trim());
+                    }}
+                    // Deliberately not disabled on a missing email: a dead button
+                    // explains nothing. Let it be pressed and show the reason.
                     disabled={isProcessing}
                     className="h-12 w-full max-w-sm text-base font-bold"
                 >
@@ -256,7 +342,9 @@ export default function CheckResultPreview({
                     ) : (
                         <>
                             <Zap className="mr-2 h-4 w-4" />
-                            {isClean ? 'Get the full report — ₹99' : 'Unlock all fixes — ₹99'}
+                            {isClean
+                                ? `Get the full report — ${QUICK_CHECK_PRICE_LABEL}`
+                                : `Unlock all fixes — ${QUICK_CHECK_PRICE_LABEL}`}
                         </>
                     )}
                 </Button>

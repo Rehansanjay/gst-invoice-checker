@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Zap, UserPlus, LogIn } from 'lucide-react';
+import { QUICK_CHECK_PRICE_LABEL } from '@/lib/pricing';
 
 interface GetStartedModalProps {
     open: boolean;
@@ -42,7 +43,7 @@ export default function GetStartedModal({ open, onClose }: GetStartedModalProps)
                             </div>
                             <h3 className="font-bold text-lg">Quick Check</h3>
                             <p className="text-sm text-muted-foreground">
-                                <span className="font-bold text-primary">Free</span> to run · ₹99 unlocks the fixes
+                                <span className="font-bold text-primary">Free</span> to run · {QUICK_CHECK_PRICE_LABEL} unlocks the fixes
                             </p>
                             <p className="text-xs text-muted-foreground">
                                 No login required • Instant results
@@ -64,7 +65,7 @@ export default function GetStartedModal({ open, onClose }: GetStartedModalProps)
                             </div>
                             <h3 className="font-bold text-lg">Sign Up</h3>
                             <p className="text-sm text-muted-foreground">
-                                Get bulk packages from <span className="font-bold text-green-600">₹50/check</span>
+                                Get bulk packages from <span className="font-bold text-green-600">₹20/check</span>
                             </p>
                             <p className="text-xs text-muted-foreground">
                                 Save up to 50% • Dashboard access

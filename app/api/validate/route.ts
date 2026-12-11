@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { invoiceDataSchema } from '@/lib/schemas';
+import { QUICK_CHECK_PRICE_LABEL } from '@/lib/pricing';
 
 const validateSchema = z.object({
     invoiceData: invoiceDataSchema,
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest) {
 
         if (!session?.user) {
             return NextResponse.json({
-                error: 'Please log in or use Quick Check (₹99) for guest validation.',
+                error: `Please log in or use Quick Check (${QUICK_CHECK_PRICE_LABEL}) for guest validation.`,
                 code: 'auth_required'
             }, { status: 401 });
         }

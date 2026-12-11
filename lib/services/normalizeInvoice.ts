@@ -39,7 +39,7 @@ function normalizeInvoiceNumber(num: string): string {
 }
 
 /**
- * Normalize a single line item: round money, derive taxable value.
+ * Normalize a single line item: round money, preserve stated values.
  *
  * Tax amounts are PRESERVED as submitted, not re-derived from taxRate.
  * Re-deriving them silently repaired the exact defect this product exists to
@@ -47,14 +47,27 @@ function normalizeInvoiceNumber(num: string): string {
  * and reported clean (the RET191205 case we publish a page about), and a
  * reverse-charge line had tax added back onto it, making a correct RCM invoice
  * impossible to represent. Rounding only.
+ *
+ * The taxable amount is preserved for the same reason, and learning that cost
+ * us a paying customer's trust. The form offers "Taxable Amount" as its own
+ * editable field (InvoiceForm.tsx) and leaves "Rate (per unit)" at 0, because
+ * an invoice states a line total and does not always state a unit rate. People
+ * type the line total and leave rate alone. Re-deriving the taxable amount as
+ * quantity × rate then zeroed the line, and RULE_TAXABLE_SUM reported a
+ * critical "Line items total ₹0.00 but invoice shows ₹970000.00" against an
+ * invoice that was perfectly consistent, advising the customer to change a
+ * ₹9.7 lakh figure to zero. Derive it only when nothing was submitted.
  */
 function normalizeLineItem(item: LineItem): LineItem {
     const quantity = Math.max(0, Number(item.quantity) || 0);
     const rate = Math.max(0, Number(item.rate) || 0);
     const taxRate = Number(item.taxRate) || 0;
 
-    // Recalculate taxable amount from quantity × rate
-    const taxableAmount = roundMoney(quantity * rate);
+    // Stated line amount wins; quantity × rate is the fallback, not the source.
+    const statedTaxable = Math.max(0, Number(item.taxableAmount) || 0);
+    const taxableAmount = statedTaxable > 0
+        ? roundMoney(statedTaxable)
+        : roundMoney(quantity * rate);
 
     const cgst = roundMoney(Math.max(0, Number(item.cgst) || 0));
     const sgst = roundMoney(Math.max(0, Number(item.sgst) || 0));
@@ -96,13 +109,40 @@ export function isSameState(gstin1: string, gstin2: string): boolean {
     return state1 !== '' && state2 !== '' && state1 === state2;
 }
 
-/** Generate SHA-256 hash of invoice data for idempotency */
+/**
+ * Identity of an invoice, for the idempotency cache in validationService.
+ *
+ * Every field the rules read has to be in here, or two invoices the engine
+ * would judge differently collide and the second one is served the first one's
+ * verdict. invoiceType, placeOfSupply and reverseCharge were all missing, and
+ * all three change the outcome: reverseChargeRule fires only when
+ * reverseCharge is true, placeOfSupplyRule reports pos-missing without a place
+ * of supply, and invoiceTypeRule has whole branches for bills of supply and
+ * exports. So an invoice with reverse charge ticked and the same figures as one
+ * without got the other's result, and whichever was checked first in a warm
+ * serverless instance decided for both.
+ *
+ * It did real damage. Our first paying customer's invoice had reverse charge on
+ * with ₹1,74,600 of tax charged, and checkProcessingService re-validated after
+ * payment from an invoice rebuilt without the compliance fields — which hashed
+ * the same, hit this cache, and returned the free preview's result. They got
+ * the right report because two bugs cancelled: the row records
+ * processing_time_ms 0, the signature of a cache hit. A cold instance between
+ * preview and payment and they would have paid for a report missing the only
+ * finding that mattered.
+ *
+ * Names are still excluded on purpose: no rule reads them, and including them
+ * would make a corrected spelling miss the cache for no benefit.
+ */
 export function generateInvoiceHash(invoice: ParsedInvoice): string {
     const key = JSON.stringify({
         invoiceNumber: invoice.invoiceNumber,
         invoiceDate: invoice.invoiceDate,
         supplierGSTIN: invoice.supplierGSTIN,
         buyerGSTIN: invoice.buyerGSTIN,
+        invoiceType: invoice.invoiceType,
+        placeOfSupply: invoice.placeOfSupply,
+        reverseCharge: invoice.reverseCharge,
         lineItems: invoice.lineItems.map(li => ({
             hsnCode: li.hsnCode,
             quantity: li.quantity,

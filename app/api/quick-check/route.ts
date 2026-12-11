@@ -4,9 +4,18 @@ import Razorpay from 'razorpay';
 import { z } from 'zod';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { invoiceDataSchema } from '@/lib/schemas';
+import { QUICK_CHECK_PRICE_PAISA, QUICK_CHECK_PRICE_RUPEES } from '@/lib/pricing';
 
 const quickCheckSchema = z.object({
-    guestEmail: z.string().email().optional().or(z.literal('')).nullable(),
+    // Required, and the error text is shown to the user.
+    //
+    // It was optional, and /check sent '' — so the report had nowhere to go.
+    // checkProcessingService has always tried to email it, gated on this value;
+    // with no address, 43 checks produced zero emails and the one customer who
+    // paid kept nothing but a browser tab. /api/unpaid-invoice/order settled
+    // this question already for the ₹299 certificate: no account, but an email
+    // is non-negotiable, because it is the only identifier delivery needs.
+    guestEmail: z.string().email('A valid email is needed to send the report.').max(200),
     invoiceData: invoiceDataSchema,
     // ── UTM & Referral Tracking ──────────────────────────────────────
     utm_source: z.string().max(64).optional().nullable(),
@@ -33,7 +42,17 @@ export async function POST(request: NextRequest) {
 
         const result = quickCheckSchema.safeParse(body);
         if (!result.success) {
-            return NextResponse.json({ error: 'Invalid input', details: result.error.format() }, { status: 400 });
+            // The email is now the likeliest field to fail, and "Invalid input"
+            // is not something a visitor can act on — /check surfaces this
+            // string verbatim in a toast.
+            const emailIssue = result.error.issues.find((i) => i.path[0] === 'guestEmail');
+            return NextResponse.json(
+                {
+                    error: emailIssue?.message ?? 'Invalid input',
+                    details: result.error.format(),
+                },
+                { status: 400 }
+            );
         }
 
         const { invoiceData, guestEmail, utm_source, utm_medium, utm_campaign, ref_code } = result.data;
@@ -61,7 +80,7 @@ export async function POST(request: NextRequest) {
         let order;
         try {
             order = await razorpay.orders.create({
-                amount: 9900, // ₹99 in paisa
+                amount: QUICK_CHECK_PRICE_PAISA,
                 currency: 'INR',
                 receipt: `quick_${Date.now()}`,
             });
@@ -100,7 +119,10 @@ export async function POST(request: NextRequest) {
             .from('payments')
             .insert({
                 razorpay_order_id: order.id,
-                amount: 99,
+                // Must be the same price the order above was created at. These
+                // were two separate literals, and the deployed build moved one
+                // of them: Razorpay charged ₹49 while this row recorded ₹99.
+                amount: QUICK_CHECK_PRICE_RUPEES,
                 payment_type: 'quick_check',
                 package_type: 'single',
                 customer_email: guestEmail || null,
@@ -135,6 +157,15 @@ export async function POST(request: NextRequest) {
                 taxable_total_amount: invoiceData.taxableTotalAmount,
                 total_tax_amount: invoiceData.totalTaxAmount,
                 invoice_total_amount: invoiceData.invoiceTotalAmount,
+                // The whole validated invoice, because the columns above are not
+                // all of it. There is no column for invoiceType, placeOfSupply or
+                // reverseCharge, so checkProcessingService rebuilt the invoice
+                // without them and the paid re-validation ran blind: the
+                // reverse-charge rule cannot fire without reverseCharge, which is
+                // the finding our one paying customer actually needed. Exactly the
+                // bug lib/schemas.ts documents fixing at the request layer — same
+                // cause, one layer further in. Store the object, not a projection.
+                parsed_data: invoiceData,
                 payment_id: payment.id,
                 status: 'pending',
                 // Attribution fields
@@ -157,7 +188,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
             success: true,
             orderId: order.id,
-            amount: 9900,
+            amount: QUICK_CHECK_PRICE_PAISA,
             checkId: check.id,
             paymentId: payment.id,
             razorpayKeyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,

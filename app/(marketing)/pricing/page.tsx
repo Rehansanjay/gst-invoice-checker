@@ -3,10 +3,11 @@ import { Button } from '@/components/ui/button';
 import { Check, AlertTriangle, ShieldCheck, Zap, CreditCard, Star } from 'lucide-react';
 import PackagePurchaseButton from '@/components/PackagePurchaseButton';
 import ScrollRevealWrapper from '@/components/ScrollRevealWrapper';
+import { QUICK_CHECK_PRICE_LABEL } from '@/lib/pricing';
 
 export const metadata = {
-    title: 'Pricing — Free to Run, ₹99 for the Fixes | InvoiceCheck.in',
-    description: 'Running a GST invoice check is free. ₹99 unlocks the corrected values and the fixes. Credit packs from ₹399, or 250 checks for ₹4,999.',
+    title: `Pricing — Free to Run, ${QUICK_CHECK_PRICE_LABEL} for the Fixes | InvoiceCheck.in`,
+    description: `Running a GST invoice check is free. ${QUICK_CHECK_PRICE_LABEL} unlocks the corrected values and the fixes. Credit packs from ₹399, or 250 checks for ₹4,999.`,
     alternates: { canonical: '/pricing' },
 };
 

@@ -1,4 +1,5 @@
 import { ValidationResult, ValidationIssue } from '@/types';
+import { MAX_LIABILITY_LABEL } from '@/lib/pricing';
 
 /**
  * Report Builder — Single source of truth for structured reports
@@ -92,7 +93,7 @@ export function buildReport(result: ValidationResult): StructuredReport {
             verdict: getVerdict(result.healthScore, result.riskLevel),
         },
         sections,
-        disclaimer: 'This validation is based on user-entered data. Verify with a qualified CA before GST filing. Not a substitute for professional tax advice. Maximum liability: ₹99.',
+        disclaimer: `This validation is based on user-entered data. Verify with a qualified CA before GST filing. Not a substitute for professional tax advice. Maximum liability: ${MAX_LIABILITY_LABEL}.`,
         generatedAt: result.timestamp,
     };
 }

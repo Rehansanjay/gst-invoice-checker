@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { validateInvoice } from '@/lib/services/validationService';
 import { sendEmailReport } from '@/lib/emailService';
+import type { ParsedInvoice } from '@/types';
 
 export async function processInvoiceCheck(
     checkId: string,
@@ -62,7 +63,16 @@ export async function processInvoiceCheck(
     }
 
     // 4. Build Invoice Data
-    const invoiceData = {
+    //
+    // parsed_data holds the invoice as submitted and is the only complete copy:
+    // there are no columns for invoiceType, placeOfSupply or reverseCharge, so
+    // reconstructing from columns alone drops all three. That is not cosmetic —
+    // reverseChargeRule is `if (invoice.reverseCharge === true)`, so without it
+    // the rule cannot fire, and the paid report loses the reverse-charge finding
+    // that the free preview had just shown. Rows written before parsed_data was
+    // populated still fall back to the columns; they are missing the compliance
+    // fields and nothing can recover them, but they re-validate as before.
+    const invoiceData = (check.parsed_data as ParsedInvoice | null) ?? {
         invoiceNumber: check.invoice_number,
         invoiceDate: check.invoice_date,
         supplierGSTIN: check.supplier_gstin,
@@ -89,6 +99,10 @@ export async function processInvoiceCheck(
             checks_passed: validationResult.checksPassed,
             validation_result: validationResult,
             processing_time_ms: processingTime,
+            // status said 'completed' while completed_at stayed null on every
+            // row ever written, so there was no way to tell when a check
+            // finished or how long the paid step took.
+            completed_at: new Date().toISOString(),
         })
         .eq('id', checkId);
 
@@ -106,10 +120,29 @@ export async function processInvoiceCheck(
         reportEmail = userData?.email;
     }
 
+    // The send is fire-and-forget so a Resend outage cannot cost someone the
+    // report they just paid for — but the outcome has to be recorded, or
+    // report_email_sent stays false on every row and there is no way to tell a
+    // failed send from an address never collected. email_logs had zero rows and
+    // report_email_sent was false on all 43 checks; both were true, because
+    // nothing ever asked for an address.
     if (reportEmail) {
-        sendEmailReport(reportEmail, validationResult, checkId).catch((err) =>
-            console.error('[ProcessingService] Email failed (non-blocking):', err)
-        );
+        sendEmailReport(reportEmail, validationResult, checkId, invoiceData.invoiceNumber)
+            .then(() => supabaseAdmin
+                .from('checks')
+                .update({
+                    report_email: reportEmail,
+                    report_email_sent: true,
+                    report_email_sent_at: new Date().toISOString(),
+                })
+                .eq('id', checkId))
+            .catch((err) => {
+                console.error('[ProcessingService] Email failed (non-blocking):', err);
+                return supabaseAdmin
+                    .from('checks')
+                    .update({ report_email: reportEmail, report_email_sent: false })
+                    .eq('id', checkId);
+            });
     }
 
     return {

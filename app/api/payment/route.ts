@@ -3,10 +3,15 @@ import Razorpay from 'razorpay';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { z } from 'zod';
 import { checkRateLimit } from '@/lib/rateLimit';
+import { QUICK_CHECK_PRICE_RUPEES } from '@/lib/pricing';
 
 // ── Input Validation Schema ──────────────────────────────────────────
+// NOTE: nothing in the app calls this route. The client sends an amount and
+// the server overrides it from PRICES below, so the minimum here only rejects
+// obvious junk; it is deliberately not tied to the single-check price, which
+// would make the floor move every time that price is tuned.
 const paymentSchema = z.object({
-    amount: z.number().int().min(99, 'Minimum amount is ₹99'),
+    amount: z.number().int().min(1, 'Amount must be at least ₹1'),
     packageType: z.enum(['single', 'pack_10', 'pack_50', 'pack_100']).default('single'),
     email: z.string().email().optional().or(z.literal('')).nullable(),
     phone: z.string().regex(/^\d{10}$/, 'Phone must be 10 digits').optional().or(z.literal('')).nullable(),
@@ -21,11 +26,17 @@ const CREDITS_MAP: Record<string, number> = {
 };
 
 // ── Server-Side Price Validation ─────────────────────────────────────
+// These pack prices do NOT match app/api/purchase-package/route.ts, which
+// charges ₹399 / ₹1,499 / ₹2,499 and is the route the pricing page actually
+// uses. tests/pricing-consistency.ts only reads this file's CREDITS_MAP, so
+// the drift went unnoticed. Nothing calls this route, so nobody has ever been
+// charged these — but a reachable payment endpoint with wrong prices should
+// not exist, and it should be deleted rather than repaired.
 const PRICES: Record<string, number> = {
-    single: 99,
-    pack_10: 599,
-    pack_50: 1999,
-    pack_100: 2999,
+    single: QUICK_CHECK_PRICE_RUPEES,
+    pack_10: 399,
+    pack_50: 1499,
+    pack_100: 2499,
 };
 
 export async function POST(request: NextRequest) {

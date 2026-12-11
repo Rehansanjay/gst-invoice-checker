@@ -14,6 +14,7 @@ import { Card } from '@/components/ui/card';
 import { ParsedInvoice, ValidationResult, PreviewResult } from '@/types';
 import { useAuth } from '@/lib/auth-context';
 import { track, trackPurchase } from '@/lib/analytics';
+import { QUICK_CHECK_PRICE_LABEL } from '@/lib/pricing';
 import { toast } from 'sonner';
 import type { RazorpaySuccessResponse, RazorpayFailureResponse } from '@/types/razorpay';
 
@@ -270,11 +271,17 @@ function CheckPageInner() {
         }
     };
 
-    const handleUnlockReport = async () => {
+    const handleUnlockReport = async (reportEmail: string) => {
         if (!invoiceDataForPayment) {
             toast.error('Session expired. Please re-enter details.');
             return;
         }
+
+        // A signed-in user's address comes from their account; a guest's comes
+        // from the field in the unlock panel. Either way it has to reach
+        // /api/quick-check, which writes it to checks.guest_email — the column
+        // checkProcessingService reads to decide whether to send the report.
+        const deliveryEmail = (user?.email || reportEmail || '').trim();
 
         track('unlock_clicked', { item: 'single_check' });
         setIsProcessing(true);
@@ -285,7 +292,7 @@ function CheckPageInner() {
             console.log('Calling /api/quick-check...');
             const requestBody = {
                 invoiceData: invoiceDataForPayment,
-                guestEmail: '',
+                guestEmail: deliveryEmail,
                 // Attribution — pass through from URL params
                 utm_source: utmSource || undefined,
                 utm_medium: utmMedium || undefined,
@@ -320,7 +327,7 @@ function CheckPageInner() {
                 amount: orderData.amount,
                 currency: 'INR',
                 name: 'InvoiceCheck.in',
-                description: 'GST Invoice Validation — ₹99',
+                description: `GST Invoice Validation — ${QUICK_CHECK_PRICE_LABEL}`,
                 image: 'https://invoicecheck.in/invoicecheck-logo.svg',
                 order_id: orderData.orderId,
 
@@ -359,6 +366,11 @@ function CheckPageInner() {
                         setIsProcessing(false);
                     }
                 },
+
+                // Without this Razorpay recorded the payer as void@razorpay.com,
+                // its placeholder for "no address collected" — so even the
+                // gateway held no way to reach the one person who paid.
+                ...(deliveryEmail ? { prefill: { email: deliveryEmail } } : {}),
 
                 modal: {
                     ondismiss: () => {
@@ -473,11 +485,24 @@ function CheckPageInner() {
                                 onUnlock={handleUnlockReport}
                                 isProcessing={isProcessing}
                                 invoiceTotal={invoiceDataForPayment?.invoiceTotalAmount}
+                                taxAtRisk={invoiceDataForPayment?.totalTaxAmount}
+                                requireEmail={!user}
+                                defaultEmail={user?.email ?? ''}
                             />
                         </div>
                         <div className="mx-auto mt-6 w-full max-w-3xl">
                             {/* Only issue titles are sent — the email carries the
-                                same depth as the free tier, never the fixes. */}
+                                same depth as the free tier, never the fixes.
+
+                                The unlock panel directly above now asks for an
+                                email too, so these two boxes sit a hundred
+                                pixels apart and must not read as alternatives
+                                to each other. This one is explicitly the
+                                don't-pay path: same free summary that is
+                                already on screen, no fixes. Without that
+                                framing a visitor who meant to buy types their
+                                address into the wrong box and gets a free
+                                summary instead of the report. */}
                             <EmailReportCapture
                                 source="check"
                                 summary={{
@@ -488,8 +513,8 @@ function CheckPageInner() {
                                         ...previewResult.lockedIssues.map((i) => i.title),
                                     ],
                                 }}
-                                heading="Email me this result"
-                                subheading="Send the findings to your inbox so you have them to hand."
+                                heading="Not buying the report? Email yourself the free summary"
+                                subheading="Just what is on screen above — the issues by name, without the corrected values or the fixes."
                             />
                             <div className="mt-4">
                                 <FeedbackPrompt tool="check" />
@@ -532,8 +557,8 @@ function CheckPageInner() {
                                     <p className="text-blue-700">
                                         Drop a PDF or photo on the left and the fields fill themselves. Check the
                                         values before submitting, and type anything the scan misreads.
-                                        Your free check tells you what&apos;s wrong with the invoice; the ₹99 report
-                                        adds how to fix each issue.
+                                        Your free check tells you what&apos;s wrong with the invoice; the{' '}
+                                        {QUICK_CHECK_PRICE_LABEL} report adds how to fix each issue.
                                     </p>
                                 </div>
                             </div>

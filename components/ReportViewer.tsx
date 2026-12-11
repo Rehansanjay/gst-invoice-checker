@@ -9,6 +9,7 @@ import { CheckCircle2, Download, Share2, Mail, RefreshCw, Loader2, X } from 'luc
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
+import { MAX_LIABILITY_LABEL } from '@/lib/pricing';
 
 interface ReportViewerProps {
     result: ValidationResult;
@@ -166,7 +167,7 @@ export default function ReportViewer({ result, invoiceNumber = 'Invoice' }: Repo
             doc.setFontSize(8);
             doc.setFont('helvetica', 'normal');
             doc.setTextColor(150, 150, 150);
-            doc.text('DISCLAIMER: Automated validation tool. Consult a CA before GST filing. Max liability ₹99.', pageWidth / 2, 285, { align: 'center' });
+            doc.text(`DISCLAIMER: Automated validation tool. Consult a CA before GST filing. Max liability ${MAX_LIABILITY_LABEL}.`, pageWidth / 2, 285, { align: 'center' });
 
             doc.save(`invoice-report-${invoiceNumber || result.checkId}.pdf`);
             toast.success('PDF downloaded!');
@@ -372,7 +373,7 @@ export default function ReportViewer({ result, invoiceNumber = 'Invoice' }: Repo
                 <p className="font-bold mb-1">⚠️ DISCLAIMER</p>
                 <p>
                     This is an automated validation tool. Always consult a qualified Chartered Accountant for final approval before
-                    GST filing. Maximum liability: ₹99 (amount paid).
+                    GST filing. Maximum liability: {MAX_LIABILITY_LABEL} (amount paid).
                 </p>
             </Card>
 

@@ -42,15 +42,32 @@ const cases: { name: string; invoice: ParsedInvoice }[] = [
         name: 'Multi-rate intra-state (5% + 12% + 18%)',
         invoice: inv({
             invoiceNumber: 'A-4',
-            // quantity × rate must equal taxableAmount — the normalizer derives
-            // taxableAmount from qty × rate, so inconsistent test data produces
-            // a mismatch that is the fixture's fault, not the engine's.
             lineItems: [
                 line({ lineNumber: 1, quantity: 1, rate: 1000, taxableAmount: 1000, taxRate: 5, cgst: 25, sgst: 25, totalAmount: 1050 }),
                 line({ lineNumber: 2, quantity: 2, rate: 1000, taxableAmount: 2000, taxRate: 12, cgst: 120, sgst: 120, totalAmount: 2240, hsnCode: '7318' }),
                 line({ lineNumber: 3, quantity: 3, rate: 1000, taxableAmount: 3000, taxRate: 18, cgst: 270, sgst: 270, totalAmount: 3540, hsnCode: '8481' }),
             ],
             taxableTotalAmount: 6000, totalTaxAmount: 830, invoiceTotalAmount: 6830,
+        }),
+    },
+    {
+        // The shape that cost us our first paying customer's trust. The form
+        // offers "Taxable Amount" as its own field and leaves "Rate (per unit)"
+        // at 0; people type the line total off the invoice and never touch
+        // rate, because an invoice states a line total. The normalizer used to
+        // re-derive taxable as quantity × rate, zeroing the line, and
+        // RULE_TAXABLE_SUM then called a consistent invoice a critical
+        // mismatch — "Line items total ₹0.00 but invoice shows ₹970000.00",
+        // advising them to change ₹9.7 lakh to zero. Five of the eight December
+        // checks that fired that rule were this exact shape.
+        name: 'Line total stated directly, rate left at 0',
+        invoice: inv({
+            invoiceNumber: 'A-4b',
+            lineItems: [line({
+                quantity: 1, rate: 0, taxableAmount: 970000,
+                cgst: 87300, sgst: 87300, totalAmount: 1144600,
+            })],
+            taxableTotalAmount: 970000, totalTaxAmount: 174600, invoiceTotalAmount: 1144600,
         }),
     },
     {
