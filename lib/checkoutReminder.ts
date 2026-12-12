@@ -69,7 +69,9 @@ export function reminderSubject(row: AbandonedCheckout): string {
 }
 
 export function buildCheckoutReminderEmail(row: AbandonedCheckout, appUrl: string): string {
-    const link = resumeUrl(row.checkId, appUrl);
+    // Tagged so a payment that comes back through the reminder can be told
+    // apart from the original visit's source when reading checks.
+    const link = resumeUrl(row.checkId, appUrl, 'checkout_reminder');
     const unsub = unsubscribeUrl(row.email, appUrl);
     const invoice = row.invoiceNumber ? ` ${escapeHtml(row.invoiceNumber)}` : '';
     const found = row.issueCount > 0

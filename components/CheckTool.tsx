@@ -8,6 +8,8 @@ import ReportViewer from '@/components/ReportViewer';
 import ProcessingView, { type ProcessingMode } from '@/components/ProcessingView';
 import CheckResultPreview from '@/components/CheckResultPreview';
 import EmailReportCapture from '@/components/EmailReportCapture';
+import { SupplierShareCard, SupplierArrivalNote } from '@/components/SupplierShare';
+import { SUPPLIER_SHARE_SOURCE, countIssues } from '@/lib/supplierShare';
 import FeedbackPrompt from '@/components/FeedbackPrompt';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -93,6 +95,7 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
     // run, if the save succeeded — reused by /api/quick-check on Unlock so it
     // updates that row instead of inserting a second one for the same check.
     const [previewCheckId, setPreviewCheckId] = useState<string | null>(null);
+    const [shareUrl, setShareUrl] = useState<string | null>(null);
 
     // ── Freemium 3-check model (guest users only) ──
     // Owned here rather than inside InvoiceForm so it stays correct when an
@@ -134,6 +137,8 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
     const resumeId = searchParams.get('resume');
     const resumeToken = searchParams.get('t');
     const resumedRef = useRef(false);
+    // Opened from a buyer's "send to supplier" link (lib/supplierShare).
+    const isSupplierView = !!resumeId && utmSource === SUPPLIER_SHARE_SOURCE;
 
     const isOwnerTest = searchParams.get('test') === '1'
         || (typeof window !== 'undefined' && localStorage.getItem('ic_owner') === '1');
@@ -309,7 +314,7 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
                 const response = await fetch('/api/preview-check', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ invoiceData, isOwnerTest }),
+                    body: JSON.stringify({ invoiceData, isOwnerTest, utm_source: utmSource || undefined }),
                 });
 
                 const data = await response.json();
@@ -320,6 +325,7 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
 
                 setPreviewResult(data.result);
                 setPreviewCheckId(data.checkId ?? null);
+                setShareUrl(typeof data.shareUrl === 'string' ? data.shareUrl : null);
                 track('check_completed', {
                     flow,
                     issues: (data.result?.revealedIssue ? 1 : 0) + (data.result?.lockedIssues?.length ?? 0),
@@ -357,7 +363,7 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
                     toast.error(data.error || 'That link has expired. Please enter the invoice again.');
                     return;
                 }
-                track('checkout_resumed', { item: 'single_check' });
+                track(isSupplierView ? 'supplier_link_opened' : 'checkout_resumed', { item: 'single_check' });
                 await handleSubmit(data.invoiceData as ParsedInvoice);
             } catch {
                 toast.error('Could not reload that check. Please enter the invoice again.');
@@ -591,6 +597,7 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
                             </Button>
                         </div>
                     )}
+                    {isSupplierView && <SupplierArrivalNote invoiceNumber={invoiceDataForPayment?.invoiceNumber} />}
                     <div data-clarity-mask="true">
                         <CheckResultPreview
                             result={previewResult}
@@ -605,6 +612,17 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
                             defaultEmail={user?.email ?? ''}
                         />
                     </div>
+                    {(() => {
+                        // Only when there is something for the supplier to fix,
+                        // and never back to the supplier who is already looking.
+                        const counts = countIssues(previewResult.revealedIssue, previewResult.lockedIssues);
+                        return shareUrl && counts.issues > 0 && !isSupplierView ? (
+                            <SupplierShareCard
+                                shareUrl={shareUrl}
+                                counts={{ ...counts, invoiceNumber: invoiceDataForPayment?.invoiceNumber }}
+                            />
+                        ) : null;
+                    })()}
                     <div className="mx-auto mt-6 w-full max-w-3xl">
                         {/* Only issue titles/categories are sent — the email carries
                             the same depth as the free tier, never the fixes. The

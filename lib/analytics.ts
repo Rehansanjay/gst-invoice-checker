@@ -27,6 +27,8 @@ export type FunnelEvent =
     | 'checkout_opened'
     | 'checkout_dismissed'
     | 'checkout_resumed'      // came back from the abandoned-checkout reminder
+    | 'supplier_share_clicked' // buyer sent the free check to their supplier
+    | 'supplier_link_opened'  // a supplier opened a check their customer sent
     | 'payment_failed'
     | 'purchase'
     | 'bulk_check_completed'
