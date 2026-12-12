@@ -65,6 +65,13 @@ ok('reminder links are tagged too', /resumeUrl\(row\.checkId, appUrl, 'checkout_
     ok('the derived key is not the service key itself', !linkSigningSecret().includes('service-role-key-for-test'));
     ok('a link signed this way verifies', verifyReportToken(ID, new URL(signed).searchParams.get('t') ?? '', 'resume'));
     ok('unsubscribe links sign too', (() => { try { return unsubscribeUrl('a@b.in', 'https://x.in').includes('token='); } catch { return false; } })());
+    // Production must set CRON_SECRET for the crons to run. Doing so must
+    // not change the signing key, or every link already sent breaks.
+    const before = resumeUrl(ID, 'https://invoicecheck.in');
+    process.env.CRON_SECRET = 'cron-secret-set-later';
+    process.env.INTERNAL_API_SECRET = 'internal-secret-set-later';
+    ok('setting CRON_SECRET or INTERNAL_API_SECRET later does not rotate the link key', resumeUrl(ID, 'https://invoicecheck.in') === before);
+    delete process.env.CRON_SECRET; delete process.env.INTERNAL_API_SECRET;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     let threw = false; try { linkSigningSecret(); } catch { threw = true; }
     ok('with no key at all it refuses rather than signing with nothing', threw);

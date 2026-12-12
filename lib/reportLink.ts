@@ -30,11 +30,19 @@ export type ReportLinkPurpose = 'report' | 'resume';
  * derived from it. The HMAC is one-way: a link never reveals the service key.
  */
 export function linkSigningSecret(): string {
-    const s = process.env.INTERNAL_API_SECRET || process.env.CRON_SECRET;
-    if (s) return s;
+    // An explicit key wins, for anyone who wants to manage one on purpose.
+    if (process.env.LINK_SIGNING_SECRET) return process.env.LINK_SIGNING_SECRET;
+    // Then the service key, ahead of CRON_SECRET and INTERNAL_API_SECRET.
+    // Those two have their own jobs: CRON_SECRET is what Vercel sends to
+    // authorise the daily crons, and production must set it for any of them
+    // to run. If it also signed links, setting it would silently rotate the
+    // key and break every report, resume and unsubscribe link already sent.
     const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (service) return crypto.createHmac('sha256', service).update('invoicecheck:guest-link-signing:v1').digest('hex');
-    throw new Error('No INTERNAL_API_SECRET, CRON_SECRET or SUPABASE_SERVICE_ROLE_KEY set for signed links');
+    // Local development has no service key; tests set INTERNAL_API_SECRET.
+    const local = process.env.INTERNAL_API_SECRET || process.env.CRON_SECRET;
+    if (local) return local;
+    throw new Error('No LINK_SIGNING_SECRET, SUPABASE_SERVICE_ROLE_KEY, INTERNAL_API_SECRET or CRON_SECRET set for signed links');
 }
 
 const secret = linkSigningSecret;
