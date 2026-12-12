@@ -19,6 +19,30 @@ export type Guide = {
  */
 export const GUIDES: Guide[] = [
     {
+        slug: 'verify-supplier-invoice-before-payment',
+        title: 'How to verify a supplier\'s GST invoice before you pay it',
+        metaTitle: 'Verify a Supplier Invoice Before Payment — GST Checklist',
+        description:
+            'Four checks before paying a supplier: GSTIN and status, Rule 46 particulars, the IRN, and GSTR-2B. What protects your credit, and what reverses it.',
+        excerpt:
+            'Four checks before you release payment, and the three deadlines that can reverse input tax credit you already claimed.',
+        published: '2026-12-12',
+        updated: '2026-12-12',
+        readingMinutes: 7,
+    },
+    {
+        slug: 'how-to-check-gstin-on-invoice',
+        title: 'How to check the GSTIN on an invoice',
+        metaTitle: 'How to Check the GSTIN on an Invoice — 5 Checks',
+        description:
+            'What each of a GSTIN\'s 15 characters means, five checks you can run from the number alone, and the portal fields that show if the registration is active.',
+        excerpt:
+            'State code, PAN, holder type and checksum: what the number on the invoice can prove, and what only the GST portal can.',
+        published: '2026-12-12',
+        updated: '2026-12-12',
+        readingMinutes: 6,
+    },
+    {
         slug: 'msme-delayed-payment-odr-portal',
         title: 'How to file a delayed-payment claim on the MSME ODR Portal',
         metaTitle: 'MSME Delayed Payment — Filing on the ODR Portal',

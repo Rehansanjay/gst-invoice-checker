@@ -65,5 +65,23 @@ for (const rel of COPY_LOCATIONS) {
 }
 ok('no stale check-count claims in copy', stale.length === 0, '\n    ' + stale.join('\n    '));
 
+// The list above has been incomplete every time the count changed: the guide
+// footer (components/GuideArticle.tsx, shown on every guide) said "15
+// compliance checks" long after the site moved to 16, because it was never
+// listed. So also sweep every source file, not just the named ones.
+const STALE = /\b(?!16\b)\d{1,2}[-\s](?:point|compliance check|mechanical check|statutory check|Validation Check|GST Check)/gi;
+const swept: string[] = [];
+const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, entry.name);
+        if (entry.isDirectory()) { if (entry.name !== 'node_modules') walk(p); continue; }
+        if (!/\.(tsx?|mdx?)$/.test(entry.name)) continue;
+        const bad = fs.readFileSync(p, 'utf8').match(STALE);
+        if (bad) swept.push(`${path.relative(root, p)}: ${[...new Set(bad)].join(', ')}`);
+    }
+};
+for (const dir of ['app', 'components', 'lib']) walk(path.join(root, dir));
+ok('no stale check-count claims anywhere in app/, components/ or lib/', swept.length === 0, '\n    ' + swept.join('\n    '));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
