@@ -19,13 +19,25 @@ import crypto from 'crypto';
 
 export type ReportLinkPurpose = 'report' | 'resume';
 
-function secret(): string {
-    // Same server secrets lib/unsubscribe.ts already relies on, so no new
-    // environment variable is needed on Vercel.
+/**
+ * The key that signs guest links (report, resume, unsubscribe).
+ *
+ * Production had neither INTERNAL_API_SECRET nor CRON_SECRET set, so every
+ * signer threw: the free check 500'd once it started minting share links
+ * (#82), and the paid-report email would have failed at its first line
+ * (#80). SUPABASE_SERVICE_ROLE_KEY is always present where a link can be
+ * minted, because nothing gets saved without it, so the fallback is a key
+ * derived from it. The HMAC is one-way: a link never reveals the service key.
+ */
+export function linkSigningSecret(): string {
     const s = process.env.INTERNAL_API_SECRET || process.env.CRON_SECRET;
-    if (!s) throw new Error('No INTERNAL_API_SECRET or CRON_SECRET set for report links');
-    return s;
+    if (s) return s;
+    const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (service) return crypto.createHmac('sha256', service).update('invoicecheck:guest-link-signing:v1').digest('hex');
+    throw new Error('No INTERNAL_API_SECRET, CRON_SECRET or SUPABASE_SERVICE_ROLE_KEY set for signed links');
 }
+
+const secret = linkSigningSecret;
 
 export function reportToken(checkId: string, purpose: ReportLinkPurpose = 'report'): string {
     return crypto

@@ -6,7 +6,8 @@ import fs from 'fs';
 import path from 'path';
 process.env.INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || 'test-secret-for-supplier-share';
 import { buildSupplierMessage, whatsappHref, countIssues, SUPPLIER_SHARE_SOURCE } from '../lib/supplierShare';
-import { resumeUrl, reportToken, verifyReportToken } from '../lib/reportLink';
+import { resumeUrl, reportToken, verifyReportToken, linkSigningSecret } from '../lib/reportLink';
+import { unsubscribeUrl } from '../lib/unsubscribe';
 
 let pass = 0, fail = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -46,12 +47,33 @@ ok('clean invoice counts zero', countIssues(null, []).issues === 0);
 const pc = read('app/api/preview-check/route.ts');
 ok('preview-check accepts utm_source through Zod', /utm_source: z\.string\(\)\.regex/.test(pc));
 ok('preview-check saves the visitor source on the free check', /isOwnerTest \? 'owner_test' : visitorSource/.test(pc));
-ok('preview-check returns a share link only when the check was saved', /shareUrl: checkId \? resumeUrl\(checkId, APP_URL, SUPPLIER_SHARE_SOURCE\) : null/.test(pc));
+ok('preview-check signs share links with the supplier_share tag', /resumeUrl\(checkId, APP_URL, SUPPLIER_SHARE_SOURCE\)/.test(pc));
 const ct = read('components/CheckTool.tsx');
 ok('CheckTool sends the source with the free check', /JSON\.stringify\(\{ invoiceData, isOwnerTest, utm_source: utmSource/.test(ct));
 ok('share card only when issues exist and not for the supplier', /shareUrl && counts\.issues > 0 && !isSupplierView/.test(ct));
 ok('supplier visit is tracked separately from reminder returns', /isSupplierView \? 'supplier_link_opened' : 'checkout_resumed'/.test(ct));
 ok('reminder links are tagged too', /resumeUrl\(row\.checkId, appUrl, 'checkout_reminder'\)/.test(read('lib/checkoutReminder.ts')));
+
+// ── Production had no INTERNAL_API_SECRET or CRON_SECRET (12 Dec) ────────
+{
+    const saved = { i: process.env.INTERNAL_API_SECRET, c: process.env.CRON_SECRET, s: process.env.SUPABASE_SERVICE_ROLE_KEY };
+    delete process.env.INTERNAL_API_SECRET; delete process.env.CRON_SECRET;
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-key-for-test';
+    let signed = '';
+    try { signed = resumeUrl(ID, 'https://invoicecheck.in', SUPPLIER_SHARE_SOURCE); } catch { /* the bug */ }
+    ok('links still sign with only the service key set (as in production)', signed.includes('&t='));
+    ok('the derived key is not the service key itself', !linkSigningSecret().includes('service-role-key-for-test'));
+    ok('a link signed this way verifies', verifyReportToken(ID, new URL(signed).searchParams.get('t') ?? '', 'resume'));
+    ok('unsubscribe links sign too', (() => { try { return unsubscribeUrl('a@b.in', 'https://x.in').includes('token='); } catch { return false; } })());
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    let threw = false; try { linkSigningSecret(); } catch { threw = true; }
+    ok('with no key at all it refuses rather than signing with nothing', threw);
+    if (saved.i) process.env.INTERNAL_API_SECRET = saved.i;
+    if (saved.c) process.env.CRON_SECRET = saved.c;
+    if (saved.s) process.env.SUPABASE_SERVICE_ROLE_KEY = saved.s;
+}
+ok('preview-check cannot fail on a share link', /shareUrl: checkId \? safeShareUrl\(checkId\) : null/.test(pc) && /catch \(err\)[\s\S]{0,120}share link/.test(pc));
+ok('the report email cannot fail on its link', /try \{\s*fullReportUrl = reportUrl\(checkId, appUrl\);/.test(read('lib/emailService.ts')));
 
 console.log(`\nsupplier-share: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
