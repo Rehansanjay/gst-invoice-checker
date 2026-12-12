@@ -49,6 +49,21 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // pdfkit reads its standard-font metrics (Helvetica.afm etc.) from disk at
+  // runtime via __dirname. Bundled, those files are not where it looks, so
+  // every server-side PDF failed in production: /api/download-report returned
+  // 500 and the paid report email went out with no attachment. Loading it from
+  // node_modules, and making sure the font files ship with the functions,
+  // fixes both.
+  serverExternalPackages: ['pdfkit'],
+  // Named routes, not a glob: a '/api/**/*' key breaks the Turbopack build.
+  // These are the routes that reach generatePDF (directly, or through
+  // checkProcessingService → the report email).
+  outputFileTracingIncludes: {
+    '/api/download-report': ['./node_modules/pdfkit/js/data/**/*'],
+    '/api/process-check': ['./node_modules/pdfkit/js/data/**/*'],
+    '/api/webhook': ['./node_modules/pdfkit/js/data/**/*'],
+  },
   async headers() {
     return [
       {

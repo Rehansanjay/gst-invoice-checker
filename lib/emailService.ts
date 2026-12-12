@@ -1,5 +1,6 @@
 import { Resend } from 'resend';
 import { ValidationResult } from '@/types';
+import { reportUrl } from '@/lib/reportLink';
 
 // Lazy init — env vars not available during Vercel build
 function getResend() { return new Resend(process.env.RESEND_API_KEY!); }
@@ -12,6 +13,12 @@ export async function sendEmailReport(
 ) {
   try {
     const { healthScore, riskLevel, issuesFound } = validationResult;
+
+    // Was `/check?id=…`, which the check page ignores: the button opened a
+    // blank form, so a guest who closed the tab had lost the report they paid
+    // for. The signed link opens /report/[id] without an account.
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://invoicecheck.in';
+    const fullReportUrl = reportUrl(checkId, appUrl);
 
     const criticalIssues = issuesFound.filter(i => i.severity === 'critical');
     const warningIssues = issuesFound.filter(i => i.severity === 'warning');
@@ -81,9 +88,13 @@ export async function sendEmailReport(
   ` : ''}
 
   <div style="text-align: center; margin: 30px 0;">
-    <a href="${process.env.NEXT_PUBLIC_APP_URL}/check?id=${checkId}" class="button">
+    <a href="${fullReportUrl}" class="button">
       View Full Report
     </a>
+    <p style="font-size: 13px; color: #666; margin-top: 12px;">
+      Keep this email: the button opens your report at any time, on any device,
+      and you can download it as a PDF from there.
+    </p>
   </div>
 
   <div class="footer">

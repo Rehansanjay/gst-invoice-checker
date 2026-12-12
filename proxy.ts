@@ -123,7 +123,14 @@ export async function proxy(request: NextRequest) {
     const { data: { session } } = await supabase.auth.getSession()
 
     const protectedPaths = ['/dashboard', '/history', '/settings', '/report']
-    const isProtected = protectedPaths.some(path => pathname.startsWith(path))
+    // A signed report link (?t=…) is how a guest who paid opens their report:
+    // they have no account to log in with. Letting it past here exposes
+    // nothing — the page holds no data, and /api/report/[id] verifies the
+    // token's signature before returning anything.
+    const isSignedReportLink = pathname.startsWith('/report/')
+        && /^[a-f0-9]{32}$/.test(request.nextUrl.searchParams.get('t') ?? '')
+    const isProtected = !isSignedReportLink
+        && protectedPaths.some(path => pathname.startsWith(path))
 
     // No session + protected route → redirect to login
     if (isProtected && !session) {
