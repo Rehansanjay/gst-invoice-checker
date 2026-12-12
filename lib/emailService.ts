@@ -18,7 +18,14 @@ export async function sendEmailReport(
     // blank form, so a guest who closed the tab had lost the report they paid
     // for. The signed link opens /report/[id] without an account.
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://invoicecheck.in';
-    const fullReportUrl = reportUrl(checkId, appUrl);
+    // A signing failure must not cost a paying customer their report email:
+    // fall back to the old link rather than throwing before the send.
+    let fullReportUrl = `${appUrl}/check`;
+    try {
+        fullReportUrl = reportUrl(checkId, appUrl);
+    } catch (err) {
+        console.error('[email] Could not sign report link:', err);
+    }
 
     const criticalIssues = issuesFound.filter(i => i.severity === 'critical');
     const warningIssues = issuesFound.filter(i => i.severity === 'warning');

@@ -14,6 +14,15 @@ import { SUPPLIER_SHARE_SOURCE } from '@/lib/supplierShare';
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://invoicecheck.in';
 
+function safeShareUrl(checkId: string): string | null {
+    try {
+        return resumeUrl(checkId, APP_URL, SUPPLIER_SHARE_SOURCE);
+    } catch (err) {
+        console.error('[preview-check] Could not sign share link:', err);
+        return null;
+    }
+}
+
 const validateSchema = z.object({
     invoiceData: invoiceDataSchema,
     // Set by the client when it detects ?test=1 or the ic_owner localStorage
@@ -241,7 +250,8 @@ export async function POST(request: NextRequest) {
             checkId,
             // The free check, re-openable by the supplier: see lib/supplierShare.
             // Only carries the invoice the visitor just entered.
-            shareUrl: checkId ? resumeUrl(checkId, APP_URL, SUPPLIER_SHARE_SOURCE) : null,
+            // Never allowed to fail the free check: a share link is optional.
+            shareUrl: checkId ? safeShareUrl(checkId) : null,
             result: {
                 healthScore: validationResult.healthScore,
                 riskLevel: validationResult.riskLevel,

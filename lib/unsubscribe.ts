@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { linkSigningSecret } from '@/lib/reportLink';
 
 /**
  * lib/unsubscribe.ts
@@ -10,12 +11,8 @@ import crypto from 'crypto';
  * address by editing the query string.
  */
 
-function secret(): string {
-    // Reuses an existing server secret rather than requiring a new env var.
-    const s = process.env.INTERNAL_API_SECRET || process.env.CRON_SECRET;
-    if (!s) throw new Error('No INTERNAL_API_SECRET or CRON_SECRET set for unsubscribe tokens');
-    return s;
-}
+// Shared with lib/reportLink so both sign with the same key and fallback.
+const secret = linkSigningSecret;
 
 export function unsubscribeToken(email: string): string {
     return crypto
