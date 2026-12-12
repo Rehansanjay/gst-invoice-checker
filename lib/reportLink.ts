@@ -50,6 +50,7 @@ export function reportUrl(checkId: string, appUrl: string): string {
     return `${appUrl}/report/${checkId}?t=${reportToken(checkId, 'report')}`;
 }
 
-export function resumeUrl(checkId: string, appUrl: string): string {
-    return `${appUrl}/check?resume=${checkId}&t=${reportToken(checkId, 'resume')}`;
+export function resumeUrl(checkId: string, appUrl: string, utmSource?: string): string {
+    const utm = utmSource ? `&utm_source=${encodeURIComponent(utmSource)}` : '';
+    return `${appUrl}/check?resume=${checkId}&t=${reportToken(checkId, 'resume')}${utm}`;
 }

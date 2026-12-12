@@ -9,6 +9,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { SAMPLE_INVOICE } from '@/lib/sample-invoice';
 import { bucketCategory } from '@/lib/services/categoryBuckets';
+import { resumeUrl } from '@/lib/reportLink';
+import { SUPPLIER_SHARE_SOURCE } from '@/lib/supplierShare';
+
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://invoicecheck.in';
 
 const validateSchema = z.object({
     invoiceData: invoiceDataSchema,
@@ -16,6 +20,11 @@ const validateSchema = z.object({
     // flag — lets the owner tag their own test runs so they don't get
     // mistaken for real guest traffic when reading `checks`.
     isOwnerTest: z.boolean().optional(),
+    // Where the visitor came from (/check?utm_source=…). Until this was sent,
+    // a free check carried no source at all; only /api/quick-check wrote one,
+    // at Unlock. So every check tagged with a page had, by construction,
+    // opened the payment window, and per-page conversion read as 100%.
+    utm_source: z.string().regex(/^[a-z0-9_-]{1,64}$/i).optional(),
 });
 
 const SEVERITY_ORDER: Record<ValidationIssue['severity'], number> = {
@@ -51,7 +60,8 @@ async function saveGuestCheck(
     invoiceData: ParsedInvoice,
     guestIp: string,
     validationResult: ValidationResult,
-    isOwnerTest: boolean
+    isOwnerTest: boolean,
+    visitorSource: string | null
 ): Promise<string | null> {
     const invoiceDateValue = invoiceData.invoiceDate && invoiceData.invoiceDate.trim() !== ''
         ? invoiceData.invoiceDate
@@ -68,7 +78,7 @@ async function saveGuestCheck(
 
     // Sample-invoice tagging takes priority since it's the more specific,
     // always-reliable signal; owner_test is the owner's own manual testing.
-    const utmSource = isSampleInvoice ? 'sample_invoice' : isOwnerTest ? 'owner_test' : null;
+    const utmSource = isSampleInvoice ? 'sample_invoice' : isOwnerTest ? 'owner_test' : visitorSource;
 
     const insertAttempt: Record<string, unknown> = {
         check_type: 'quick',
@@ -158,7 +168,7 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'Invalid input', details: result.error.format() }, { status: 400 });
         }
 
-        const { invoiceData, isOwnerTest } = result.data as { invoiceData: ParsedInvoice; isOwnerTest?: boolean };
+        const { invoiceData, isOwnerTest, utm_source } = result.data as { invoiceData: ParsedInvoice; isOwnerTest?: boolean; utm_source?: string };
 
         // The manual form already blocks this client-side, but this route is
         // also reachable directly — without this, a ₹0/blank submission still
@@ -184,7 +194,7 @@ export async function POST(request: NextRequest) {
         // of inserting a second row for the same check on Unlock — but a save
         // failure still must never stop the visitor from seeing their free
         // preview, so errors are caught and just mean no checkId is returned.
-        const checkId = await saveGuestCheck(invoiceData, ip, validationResult, !!isOwnerTest).catch((err) => {
+        const checkId = await saveGuestCheck(invoiceData, ip, validationResult, !!isOwnerTest, utm_source ?? null).catch((err) => {
             console.error('[preview-check] Guest check save threw:', err);
             return null;
         });
@@ -229,6 +239,9 @@ export async function POST(request: NextRequest) {
             // Null when the save above failed — the client falls back to the
             // old insert-a-new-row behavior in that case.
             checkId,
+            // The free check, re-openable by the supplier: see lib/supplierShare.
+            // Only carries the invoice the visitor just entered.
+            shareUrl: checkId ? resumeUrl(checkId, APP_URL, SUPPLIER_SHARE_SOURCE) : null,
             result: {
                 healthScore: validationResult.healthScore,
                 riskLevel: validationResult.riskLevel,
