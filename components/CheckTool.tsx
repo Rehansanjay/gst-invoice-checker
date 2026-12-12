@@ -128,6 +128,13 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
             localStorage.setItem('ic_owner', '1');
         }
     }, [searchParams]);
+    // /check?resume=<checkId>&t=<token> — from the abandoned-checkout reminder
+    // email. Reloads the invoice exactly as entered and re-runs the preview, so
+    // the visitor lands back on the unlock panel instead of a blank form.
+    const resumeId = searchParams.get('resume');
+    const resumeToken = searchParams.get('t');
+    const resumedRef = useRef(false);
+
     const isOwnerTest = searchParams.get('test') === '1'
         || (typeof window !== 'undefined' && localStorage.getItem('ic_owner') === '1');
 
@@ -337,12 +344,35 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
         }
     };
 
+    useEffect(() => {
+        if (!resumeId || !resumeToken || loading || resumedRef.current) return;
+        resumedRef.current = true;
+        (async () => {
+            try {
+                const res = await fetch(
+                    `/api/report/${encodeURIComponent(resumeId)}?purpose=resume&t=${encodeURIComponent(resumeToken)}`
+                );
+                const data = await res.json();
+                if (!res.ok || !data.invoiceData) {
+                    toast.error(data.error || 'That link has expired. Please enter the invoice again.');
+                    return;
+                }
+                track('checkout_resumed', { item: 'single_check' });
+                await handleSubmit(data.invoiceData as ParsedInvoice);
+            } catch {
+                toast.error('Could not reload that check. Please enter the invoice again.');
+            }
+        })();
+        // handleSubmit is recreated every render; this must run once per link.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [resumeId, resumeToken, loading]);
+
     const handleTrySample = () => {
         track('sample_invoice_clicked', { source: embedded ? 'homepage' : 'check_page' });
         handleSubmit(SAMPLE_INVOICE);
     };
 
-    const handleUnlockReport = async (reportEmail: string) => {
+    const handleUnlockReport = async (reportEmail: string, phone: string) => {
         if (!invoiceDataForPayment) {
             toast.error('Session expired. Please re-enter details.');
             return;
@@ -356,7 +386,7 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
 
         track('unlock_clicked', { item: 'single_check' });
         setIsProcessing(true);
-        setProcessingMode('payment');
+        setProcessingMode('checkout');
         setProcessingStep('Initializing payment...');
 
         try {
@@ -397,12 +427,9 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
 
             setProcessingStep('Opening payment...');
 
-            // No guest phone is collected anywhere in this flow today, and a
-            // logged-in user's phone isn't loaded into `user` here either —
-            // so there is nothing real to prefill yet. `guestPhone` stays
-            // undefined and prefill.contact is only sent when it is set,
-            // never with a placeholder/fake number.
-            const guestPhone: string | undefined = undefined;
+            // Collected in the unlock panel. Prefilled, Razorpay skips its own
+            // "enter your mobile number" screen and opens on UPI.
+            const guestPhone: string | undefined = phone || undefined;
 
             const options = {
                 key: orderData.razorpayKeyId || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
@@ -410,7 +437,9 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
                 currency: 'INR',
                 name: 'InvoiceCheck.in',
                 description: `GST Invoice Validation — ₹${SINGLE_CHECK_PRICE_RUPEES}`,
-                image: 'https://invoicecheck.in/invoicecheck-logo.svg',
+                // Razorpay asks for a square PNG/JPG; the SVG did not reliably
+                // render, leaving an unbranded window at the moment of payment.
+                image: 'https://invoicecheck.in/icon-512.png',
                 order_id: orderData.orderId,
                 // Email is now collected before checkout. Without it Razorpay
                 // recorded the one paying customer as void@razorpay.com, its
@@ -439,6 +468,7 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
 
                 handler: async function (response: RazorpaySuccessResponse) {
                     console.log('Payment success response:', response);
+                    setProcessingMode('payment');
                     setProcessingStep('Verifying payment...');
 
                     try {

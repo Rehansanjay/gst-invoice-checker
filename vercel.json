@@ -3,6 +3,10 @@
         {
             "path": "/api/cron/deadline-reminder",
             "schedule": "30 3 * * *"
+        },
+        {
+            "path": "/api/cron/checkout-reminder",
+            "schedule": "30 4 * * *"
         }
     ]
 }

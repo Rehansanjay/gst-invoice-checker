@@ -26,6 +26,7 @@ export type FunnelEvent =
     | 'unlock_clicked'
     | 'checkout_opened'
     | 'checkout_dismissed'
+    | 'checkout_resumed'      // came back from the abandoned-checkout reminder
     | 'payment_failed'
     | 'purchase'
     | 'bulk_check_completed'

@@ -10,7 +10,8 @@ import { SINGLE_CHECK_PRICE_RUPEES } from '@/lib/pricing';
 interface CheckResultPreviewProps {
     result: PreviewResult;
     /** Receives the address the report should go to ('' only if not required). */
-    onUnlock: (reportEmail: string) => void;
+    /** `phone` is normalised to +91XXXXXXXXXX, for Razorpay's prefill. */
+    onUnlock: (reportEmail: string, phone: string) => void;
     isProcessing: boolean;
     /**
      * Ask a guest where to send the report before taking their money.
@@ -105,6 +106,17 @@ export default function CheckResultPreview({
     const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(reportEmail.trim());
     const emailMissing = requireEmail && !emailOk;
     const showEmailError = emailTouched && emailMissing;
+
+    // Razorpay asks every buyer for a mobile number before it shows UPI, on
+    // its own screen, from a merchant they found minutes ago. Of the 12
+    // checkouts opened at ₹49 before this, 10 were closed without a single
+    // payment attempt. Asking here, with the reason given, lets Razorpay skip
+    // that screen and open straight on UPI.
+    const [phone, setPhone] = useState('');
+    const [phoneTouched, setPhoneTouched] = useState(false);
+    const phoneDigits = phone.replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, '');
+    const phoneOk = /^[6-9]\d{9}$/.test(phoneDigits);
+    const showPhoneError = phoneTouched && !phoneOk;
     const {
         healthScore,
         scoreBreakdown,
@@ -373,26 +385,64 @@ export default function CheckResultPreview({
                             </p>
                         ) : (
                             <p id="report-email-hint" className="mt-1.5 text-xs text-slate-500">
-                                The PDF is emailed to you as well as shown here, so you have a copy
-                                to send your buyer or CA.
+                                The report is emailed to you with a link that reopens it any time,
+                                so you have a copy to send your buyer or CA.
                             </p>
                         )}
                     </div>
                 )}
 
+                <div className="mx-auto mb-4 max-w-sm text-left">
+                    <label htmlFor="report-phone" className="mb-1.5 block text-sm font-semibold text-slate-800">
+                        Mobile number
+                    </label>
+                    <div className="flex">
+                        <span className="inline-flex items-center rounded-l-md border border-r-0 border-input bg-slate-50 px-3 text-sm text-slate-500">
+                            +91
+                        </span>
+                        <Input
+                            id="report-phone"
+                            type="tel"
+                            inputMode="numeric"
+                            autoComplete="tel-national"
+                            placeholder="98765 43210"
+                            maxLength={14}
+                            value={phone}
+                            onChange={(e) => setPhone(e.target.value)}
+                            onBlur={() => setPhoneTouched(true)}
+                            aria-invalid={showPhoneError}
+                            aria-describedby={showPhoneError ? 'report-phone-error' : 'report-phone-hint'}
+                            className={`rounded-l-none ${showPhoneError ? 'border-red-400 focus-visible:ring-red-400' : ''}`}
+                        />
+                    </div>
+                    {showPhoneError ? (
+                        <p id="report-phone-error" className="mt-1.5 text-xs text-red-600">
+                            Enter a 10-digit Indian mobile number.
+                        </p>
+                    ) : (
+                        <p id="report-phone-hint" className="mt-1.5 text-xs text-slate-500">
+                            Razorpay needs this to pay by UPI. Entering it here takes you straight to your UPI app.
+                        </p>
+                    )}
+                </div>
+
                 <Button
                     size="lg"
                     onClick={() => {
-                        if (emailMissing) {
+                        if (emailMissing || !phoneOk) {
                             setEmailTouched(true);
+                            setPhoneTouched(true);
                             return;
                         }
-                        onUnlock(reportEmail.trim());
+                        onUnlock(reportEmail.trim(), `+91${phoneDigits}`);
                     }}
                     // Not disabled on a missing email: a dead button explains
                     // nothing. Let it be pressed and say why.
                     disabled={isProcessing}
-                    className="h-12 w-full max-w-sm text-base font-bold"
+                    // The label carries the rupee amount at risk and the price; on a
+                    // 375px phone it overflowed and was clipped at both ends,
+                    // hiding "₹49". Let it wrap instead.
+                    className="h-auto min-h-12 w-full max-w-sm whitespace-normal py-3 text-base font-bold leading-snug"
                 >
                     {isProcessing ? (
                         'Processing Payment...'
@@ -456,6 +506,10 @@ export default function CheckResultPreview({
 
                 <p className="mt-5 text-xs text-slate-400">
                     One-time payment · Full refund within 48 hours if the report is wrong
+                </p>
+                <p className="mt-1.5 flex items-center justify-center gap-1.5 text-xs text-slate-400">
+                    <Lock className="h-3 w-3" aria-hidden />
+                    Secured by Razorpay · UPI, cards &amp; netbanking
                 </p>
             </div>
         </div>

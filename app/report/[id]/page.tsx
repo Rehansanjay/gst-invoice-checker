@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Loader2, ArrowLeft, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,10 @@ export default function ReportPage() {
     const { user, loading: authLoading } = useAuth();
 
     const checkId = params?.id as string;
+    // A signed link from the report email. Guests who paid have no account,
+    // so the link itself is their access (see /api/report/[id]).
+    const linkToken = useSearchParams().get('t');
+    const isGuestLink = !!linkToken;
 
     const [report, setReport] = useState<{
         validationResult: ValidationResult;
@@ -26,17 +30,44 @@ export default function ReportPage() {
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        if (!authLoading && !user) {
+        if (!isGuestLink && !authLoading && !user) {
             router.replace('/login');
         }
-    }, [user, authLoading, router]);
+    }, [user, authLoading, router, isGuestLink]);
 
     useEffect(() => {
-        if (!checkId || authLoading) return;
-        if (!user) return;
+        if (!checkId) return;
+        if (isGuestLink) {
+            fetchGuestReport();
+            return;
+        }
+        if (authLoading || !user) return;
         fetchReport();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [checkId, user, authLoading]);
+    }, [checkId, user, authLoading, isGuestLink]);
+
+    const fetchGuestReport = async () => {
+        setLoading(true);
+        setError(null);
+        try {
+            const res = await fetch(`/api/report/${checkId}?t=${encodeURIComponent(linkToken ?? '')}`);
+            const data = await res.json();
+            if (!res.ok) {
+                setError(data.error || 'Report not found.');
+                return;
+            }
+            setReport({
+                validationResult: data.validationResult,
+                invoiceNumber: data.invoiceNumber,
+                invoiceData: data.invoiceData,
+            });
+        } catch (err) {
+            setError('Failed to load report. Please try again.');
+            console.error('fetchGuestReport error:', err);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     const fetchReport = async () => {
         setLoading(true);
@@ -102,7 +133,7 @@ export default function ReportPage() {
     };
 
     // Loading states
-    if (authLoading || (loading && !error)) {
+    if ((!isGuestLink && authLoading) || (loading && !error)) {
         return (
             <div className="min-h-screen bg-slate-50 flex items-center justify-center">
                 <div className="text-center space-y-3">
@@ -128,7 +159,9 @@ export default function ReportPage() {
                             Go Back
                         </Button>
                         <Button asChild>
-                            <Link href="/dashboard/history">View All Reports</Link>
+                            <Link href={isGuestLink ? '/check' : '/dashboard/history'}>
+                                {isGuestLink ? 'Check an invoice' : 'View All Reports'}
+                            </Link>
                         </Button>
                     </div>
                 </div>
@@ -158,11 +191,13 @@ export default function ReportPage() {
                         </span>
                     </div>
                     <div className="flex items-center gap-3">
-                        <Link href="/dashboard/history">
-                            <Button variant="ghost" size="sm" className="text-muted-foreground">
-                                History
-                            </Button>
-                        </Link>
+                        {!isGuestLink && (
+                            <Link href="/dashboard/history">
+                                <Button variant="ghost" size="sm" className="text-muted-foreground">
+                                    History
+                                </Button>
+                            </Link>
+                        )}
                         <Link href="/check">
                             <Button size="sm" className="gap-1.5">
                                 Check New Invoice

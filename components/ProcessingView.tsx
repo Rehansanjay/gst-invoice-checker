@@ -6,9 +6,15 @@ import { Progress } from '@/components/ui/progress';
  * Which flow is running. The free validation flow has no payment step, so it
  * must not claim one — this component is rendered for both.
  */
-export type ProcessingMode = 'validate' | 'payment';
+export type ProcessingMode = 'validate' | 'checkout' | 'payment';
 
-const STEPS: Record<ProcessingMode, string[]> = {
+/**
+ * 'checkout' is the Razorpay window being open. It has no timed steps: the
+ * old flow went straight to 'payment', whose first step — "Payment
+ * confirmed" — ticked on a timer while the buyer was still deciding whether
+ * to pay. 'payment' now starts only once Razorpay reports success.
+ */
+const STEPS: Record<Exclude<ProcessingMode, 'checkout'>, string[]> = {
     validate: ['Invoice received', 'GSTIN checked', 'Tax calculations verified'],
     payment: ['Payment confirmed', 'Generating full report', 'Preparing your fixes'],
 };
@@ -23,7 +29,7 @@ const STEPS: Record<ProcessingMode, string[]> = {
  */
 export default function ProcessingView({ mode = 'validate' }: { mode?: ProcessingMode }) {
     const [progress, setProgress] = useState(8);
-    const steps = STEPS[mode];
+    const steps = mode === 'checkout' ? [] : STEPS[mode];
 
     useEffect(() => {
         const timer = setInterval(() => {
@@ -36,6 +42,18 @@ export default function ProcessingView({ mode = 'validate' }: { mode?: Processin
     // Reveal step labels as the bar advances, purely as feedback that work is
     // in flight — not as a claim that each named stage has finished.
     const activeStep = progress > 65 ? 2 : progress > 35 ? 1 : 0;
+
+    if (mode === 'checkout') {
+        return (
+            <div className="flex flex-col items-center justify-center py-20 text-center max-w-md mx-auto">
+                <Loader2 className="w-8 h-8 text-primary animate-spin mb-6" />
+                <h2 className="text-2xl font-bold mb-3">Complete the payment in the Razorpay window</h2>
+                <p className="text-sm text-muted-foreground">
+                    Your report opens here as soon as the payment goes through.
+                </p>
+            </div>
+        );
+    }
 
     return (
         <div className="flex flex-col items-center justify-center py-20 text-center max-w-md mx-auto">
