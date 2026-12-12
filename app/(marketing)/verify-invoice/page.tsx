@@ -17,14 +17,24 @@ import InvoiceVerifier from '@/components/InvoiceVerifier';
  * this addresses a single suspicious invoice and the question of authenticity.
  */
 
+/*
+ * Title leads with "Verify GST Invoice Online": the verification cluster
+ * ("verify invoice online", "check invoice number online india", "invoice
+ * check online") is this page's search demand. "Real or fake" stays as the
+ * hook. The homepage owns "Invoice Check Online", so the two don't compete.
+ *
+ * Why this page matters more than its traffic suggests: in December 2026 its
+ * visitors checked invoices averaging ₹18.3 lakh, and every one of them who
+ * ran a check opened the payment window. The homepage's averaged ₹1.3 lakh.
+ */
 export const metadata: Metadata = {
-    title: 'Is This GST Bill Real or Fake? Seller GSTIN & PAN Check',
+    title: 'Verify GST Invoice Online — Is This Bill Real or Fake?',
     description:
-        'Check if a GST invoice or shop bill is real or fake — seller GSTIN structure, PAN and entity-type forensics, tax arithmetic, HSN and format, in seconds.',
+        'Verify a GST invoice online before you pay it: decode the seller\'s GSTIN and e-invoice QR, then check tax arithmetic, HSN and Rule 46 format. Free.',
     alternates: { canonical: '/verify-invoice' },
     openGraph: {
         type: 'website',
-        title: 'Is This GST Bill Real or Fake? Seller GSTIN & PAN Check',
+        title: 'Verify GST Invoice Online — Is This Bill Real or Fake?',
         description:
             'Decode the seller\'s GSTIN into state, PAN and entity type, then check tax arithmetic, HSN and invoice format — before you pay a bill you\'re unsure about.',
         url: `${SITE_URL}/verify-invoice`,
@@ -71,6 +81,36 @@ const CHECKS = [
     },
 ];
 
+const FAQS: { q: string; a: string }[] = [
+    {
+        q: 'How do I verify a GST invoice online?',
+        a: 'Verify six things: that the supplier\'s GSTIN is structurally valid and still active, that the invoice carries every particular Rule 46 requires, that the tax rate is a notified slab, that the HSN or SAC code fits the goods or service, that the invoice number and date are within the permitted format and window, and that the supplier has reported the invoice in their return. The first five can be checked from the invoice itself; the sixth requires the GST portal.',
+    },
+    {
+        q: 'What does a fake GST invoice usually get wrong?',
+        a: 'Most commonly: a GSTIN that fails its checksum or belongs to a cancelled registration, tax that does not reconcile against the taxable value and rate, CGST and SGST that are not equal halves, a missing place of supply, or an invoice number longer than the 16 characters Rule 46(b) permits.',
+    },
+    {
+        q: 'What can a seller\'s GSTIN tell me without calling them?',
+        a: 'A GSTIN is structured, not arbitrary. The first two digits are the seller\'s state code and the next ten characters are their PAN, whose fourth letter says what kind of holder they are: C for a company, P for an individual or proprietor, F for a firm or LLP, and so on. The 13th character counts registrations under that PAN in that state, and the last is a checksum computed from the first fourteen. Decoding it tells you whether the number is internally consistent, without contacting the seller. Whether the registration is still active is on the GST portal.',
+    },
+    {
+        q: 'Can I lose input tax credit because of a supplier\'s invoice error?',
+        a: 'Yes. Under Section 16(2) of the CGST Act, credit needs a valid tax invoice, the invoice must appear in your GSTR-2B, and the supplier must actually pay the tax. A defect in the supplier\'s document, or a supplier who never files, puts your credit at risk even though the mistake was not yours.',
+    },
+    {
+        q: 'Should I check a supplier\'s invoice before paying it?',
+        a: 'For any invoice large enough that losing the credit would hurt, yes. Once you have paid, your leverage to get a corrected invoice is gone. Checking first, and holding payment until the invoice appears in your GSTR-2B, is the simplest protection a buyer has.',
+    },
+];
+
+const RELATED = [
+    { href: '/guides/verify-supplier-invoice-before-payment', title: 'How to verify a supplier\'s invoice before you pay it' },
+    { href: '/guides/how-to-check-gstin-on-invoice', title: 'How to check the GSTIN on an invoice' },
+    { href: '/guides/how-to-check-fake-gst-invoice', title: 'How to check whether a GST invoice is genuine' },
+    { href: '/guides/gst-invoice-mandatory-fields', title: 'What a GST invoice must contain, under Rule 46' },
+];
+
 export default function VerifyInvoicePage() {
     return (
         <div className="container mx-auto px-4 py-16">
@@ -80,40 +120,11 @@ export default function VerifyInvoicePage() {
                     __html: JSON.stringify({
                         '@context': 'https://schema.org',
                         '@type': 'FAQPage',
-                        mainEntity: [
-                            {
-                                '@type': 'Question',
-                                name: 'How do I check if a GST invoice is genuine?',
-                                acceptedAnswer: {
-                                    '@type': 'Answer',
-                                    text: 'Verify six things: that the supplier\'s GSTIN is structurally valid and still active, that the invoice carries every particular Rule 46 requires, that the tax rate is a notified slab, that the HSN or SAC code fits the goods or service, that the invoice number and date are within the permitted format and window, and that the supplier has reported the invoice in their return. The first five can be checked from the invoice itself; the sixth requires the GST portal.',
-                                },
-                            },
-                            {
-                                '@type': 'Question',
-                                name: 'What does a fake GST invoice usually get wrong?',
-                                acceptedAnswer: {
-                                    '@type': 'Answer',
-                                    text: 'Most commonly: a GSTIN that fails its checksum or belongs to a cancelled registration, tax that does not reconcile against the taxable value and rate, CGST and SGST that are not equal halves, a missing place of supply, or an invoice number longer than the 16 characters Rule 46(b) permits.',
-                                },
-                            },
-                            {
-                                '@type': 'Question',
-                                name: 'What can a seller\'s GSTIN tell me without calling them?',
-                                acceptedAnswer: {
-                                    '@type': 'Answer',
-                                    text: 'A GSTIN is structured, not arbitrary: the first two digits are the seller\'s state code, the next ten are their PAN, and one digit encodes their entity type (company, proprietorship, partnership and so on). Decoding it tells you whether the seller\'s state, PAN and entity type are internally consistent and whether the checksum is valid — all without contacting the seller or the GST portal.',
-                                },
-                            },
-                            {
-                                '@type': 'Question',
-                                name: 'Can I lose input tax credit because of a supplier\'s invoice error?',
-                                acceptedAnswer: {
-                                    '@type': 'Answer',
-                                    text: 'Yes. Input tax credit requires a valid tax invoice, and under Section 16(2)(c) of the CGST Act it also depends on the tax having been paid to the government. A defect in the supplier\'s document puts the recipient\'s credit at risk even though the mistake was not theirs.',
-                                },
-                            },
-                        ],
+                        mainEntity: FAQS.map((f) => ({
+                            '@type': 'Question',
+                            name: f.q,
+                            acceptedAnswer: { '@type': 'Answer', text: f.a },
+                        })),
                     }),
                 }}
             />
@@ -125,7 +136,7 @@ export default function VerifyInvoicePage() {
                         style={{ background: 'var(--warm-bg-alt)', color: 'var(--warm-charcoal-soft)' }}
                     >
                         <ShieldAlert className="h-3 w-3" />
-                        Before you pay it
+                        Verify an invoice online, before you pay it
                     </span>
                     <h1
                         className="mt-4 text-4xl font-bold leading-tight font-heading sm:text-5xl"
@@ -218,6 +229,59 @@ export default function VerifyInvoicePage() {
                         claiming to verify it from the invoice alone is overstating what is possible.
                     </p>
                 </div>
+
+                <h2 className="mb-4 mt-14 text-2xl font-bold font-heading" style={{ color: 'var(--warm-charcoal)' }}>
+                    Checking a supplier&apos;s invoice before you pay it?
+                </h2>
+                <div className="space-y-4" style={{ color: 'var(--warm-charcoal-soft)' }}>
+                    <p>
+                        If you are a business, the question is not only whether the invoice is real.
+                        It is whether you can claim the GST on it as input tax credit. Under Section
+                        16(2) of the CGST Act that depends on three things the supplier controls: a
+                        valid tax invoice, the invoice appearing in your GSTR-2B, and the supplier
+                        actually paying the tax.
+                    </p>
+                    <p>
+                        A mistake on their side is still your loss. Pay a ₹10 lakh invoice carrying
+                        ₹1.8 lakh of GST, and a wrong GSTIN, a tax figure that does not reconcile, or
+                        a supplier who never files can put that ₹1.8 lakh of credit at risk. Before
+                        you pay, you can ask for a corrected invoice. Afterwards, you are chasing them.
+                    </p>
+                    <p>
+                        So check the invoice first, and hold payment until it shows up in your
+                        GSTR-2B. The{' '}
+                        <Link href="/guides/verify-supplier-invoice-before-payment" className="underline" style={{ color: 'var(--warm-accent)' }}>
+                            step-by-step guide
+                        </Link>{' '}
+                        covers what to check, what to ask the supplier for, and the deadlines that
+                        reverse your credit if you get it wrong.
+                    </p>
+                </div>
+
+                <h2 className="mb-4 mt-14 text-2xl font-bold font-heading" style={{ color: 'var(--warm-charcoal)' }}>
+                    Questions people ask
+                </h2>
+                <div className="space-y-5">
+                    {FAQS.map((f) => (
+                        <div key={f.q}>
+                            <h3 className="mb-1 font-semibold" style={{ color: 'var(--warm-charcoal)' }}>{f.q}</h3>
+                            <p style={{ color: 'var(--warm-charcoal-soft)' }}>{f.a}</p>
+                        </div>
+                    ))}
+                </div>
+
+                <h2 className="mb-4 mt-14 text-xl font-bold font-heading" style={{ color: 'var(--warm-charcoal)' }}>
+                    Related guides
+                </h2>
+                <ul className="space-y-2">
+                    {RELATED.map((r) => (
+                        <li key={r.href}>
+                            <Link href={r.href} className="underline" style={{ color: 'var(--warm-accent)' }}>
+                                {r.title}
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
 
                 <div
                     className="mt-12 rounded-2xl p-8 text-center"

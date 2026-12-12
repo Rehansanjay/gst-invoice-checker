@@ -146,6 +146,13 @@ export default function VendorInvoiceCheckPage() {
                         </Link>{' '}
                         — generated from the same validated data, ready to import.
                     </p>
+                    <p className="mt-4" style={{ color: 'var(--warm-charcoal-soft)' }}>
+                        Before releasing payment on a large invoice, the{' '}
+                        <Link href="/guides/verify-supplier-invoice-before-payment" className="font-semibold underline underline-offset-2" style={{ color: 'var(--warm-accent)' }}>
+                            supplier invoice checklist
+                        </Link>{' '}
+                        covers the GSTR-2B check and the deadlines that reverse credit already claimed.
+                    </p>
                 </div>
 
                 <div

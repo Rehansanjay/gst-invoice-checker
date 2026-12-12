@@ -49,7 +49,11 @@ export default function Page() {
                 entity code, the letter Z, and a checksum character derived from the preceding
                 fourteen. A number invented at random almost never satisfies that checksum, so a
                 structurally invalid GSTIN is the single strongest signal that an invoice is not
-                genuine.
+                genuine. What each character means, and what else the number gives away, is in{' '}
+                <Link href="/guides/how-to-check-gstin-on-invoice" className="underline" style={{ color: 'var(--warm-accent)' }}>
+                    how to check the GSTIN on an invoice
+                </Link>
+                .
             </p>
             <p>
                 Structure alone is not enough, though. Search the GSTIN on the{' '}
@@ -185,6 +189,14 @@ export default function Page() {
                 </Link>
                 . The sixth — whether the supplier reported it — genuinely requires the portal, and
                 no tool that reads only the invoice can tell you otherwise.
+            </p>
+            <p>
+                If the invoice is genuine but you are a business about to pay it, there is a second
+                question: whether you can claim the GST on it.{' '}
+                <Link href="/guides/verify-supplier-invoice-before-payment" className="underline" style={{ color: 'var(--warm-accent)' }}>
+                    Verifying a supplier&apos;s invoice before you pay it
+                </Link>{' '}
+                covers that, including the deadlines that reverse credit you have already taken.
             </p>
         </GuideArticle>
     );
