@@ -30,7 +30,7 @@ interface CheckResultPreviewProps {
     invoiceTotal?: number;
     /** Total tax on the invoice — the ITC amount the financial hook names. */
     taxAmount?: number;
-    /** Extracted supplier GSTIN — shown with legal name/live status locked. */
+    /** Extracted supplier GSTIN — shown with its structural breakdown locked. */
     supplierGstin?: string;
     /** Buyer GSTIN, when present — null/empty means a B2C guest who doesn't
      * care about ITC/GSTR-2B language, so the paywall copy is framed
@@ -140,18 +140,24 @@ export default function CheckResultPreview({
     // already told them "you're basically fine."
     const headline = isClean
         ? 'No compliance issues found'
-        : `⚠️ Audit Incomplete: ${totalIssues} ${totalIssues === 1 ? 'Issue' : 'Issues'} Flagged + Seller Live GSTIN Status Unverified`;
+        // No live GSTIN status claim: the paid report has never contained one.
+        // Production has no GSTIN data provider, so every paid report so far
+        // recorded the supplier's status as source 'offline'. The report says
+        // so and links the portal; this page must not promise otherwise.
+        : `⚠️ Audit Incomplete: ${totalIssues} ${totalIssues === 1 ? 'Issue' : 'Issues'} Flagged`;
 
     const severity = revealedIssue ? SEVERITY_STYLES[revealedIssue.severity] : null;
     const SeverityIcon = severity?.icon;
 
     const unlockLabel = isClean
         ? isB2B
-            ? `Download Tally Prime XML, Purchase CSV & Signed Audit PDF — ₹${SINGLE_CHECK_PRICE_RUPEES} →`
+            ? `Download Tally Prime XML, Purchase CSV & Audit PDF — ₹${SINGLE_CHECK_PRICE_RUPEES} →`
             : `Download Audit-Ready Verification PDF — ₹${SINGLE_CHECK_PRICE_RUPEES} →`
         : isB2B
             ? `Protect ${taxAmount !== undefined && taxAmount > 0 ? formatINR(taxAmount) : 'Your'} Input Tax Credit — ₹${SINGLE_CHECK_PRICE_RUPEES} →`
-            : `Verify Seller Authenticity & Full Bill Report — ₹${SINGLE_CHECK_PRICE_RUPEES} →`;
+            // The report checks the bill's format and arithmetic; it cannot
+            // establish that a seller is genuine, so it must not say it does.
+            : `See Every Error & Full Bill Report — ₹${SINGLE_CHECK_PRICE_RUPEES} →`;
 
     return (
         <div className="mx-auto mt-8 w-full max-w-3xl space-y-6">
@@ -185,7 +191,7 @@ export default function CheckResultPreview({
             {supplierGstin && (
                 <LockedField
                     label={`Supplier GSTIN: ${supplierGstin}`}
-                    hint={`Full GSTIN Forensics (State, PAN, Entity Type, Checksum + Live Status When Available): 🔒 Locked (Included in ₹${SINGLE_CHECK_PRICE_RUPEES} Report)`}
+                    hint={`Full GSTIN breakdown (State, PAN, Entity Type, Checksum): 🔒 Locked (Included in ₹${SINGLE_CHECK_PRICE_RUPEES} Report)`}
                 />
             )}
 
@@ -260,12 +266,12 @@ export default function CheckResultPreview({
                         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
                             <h3 className="mb-1 font-semibold text-slate-900">Put it on record</h3>
                             <p className="mb-4 text-sm text-slate-500">
-                                A signed PDF certificate showing every check this invoice passed — to send
-                                to your buyer or keep for an audit.
+                                A dated PDF showing every check this invoice passed — to send to your
+                                buyer or keep on file for an audit.
                             </p>
                             <LockedField
                                 label="Audit-ready verification certificate (PDF)"
-                                hint="Every rule checked, every result, signed and dated"
+                                hint="Every rule checked and every result, dated"
                             />
                         </div>
                     )}
@@ -357,7 +363,7 @@ export default function CheckResultPreview({
                     <p className="mb-4 text-sm text-slate-600">
                         This invoice is worth{' '}
                         <span className="font-bold text-slate-900">{formatINR(invoiceTotal)}</span>.
-                        Marketplaces typically hold payment 2–7 days on invoices with errors like these.
+                        An error on it can hold up its payment or the buyer&apos;s tax credit.
                     </p>
                 )}
 
@@ -489,12 +495,12 @@ export default function CheckResultPreview({
                             <li className="flex items-start gap-2">
                                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                                 Seller GSTIN forensics{supplierGstin ? ` (${supplierGstin})` : ''}: state, PAN,
-                                business type &amp; checksum — plus live Active/Cancelled status when available
+                                business type &amp; checksum, with a link to check its live status on the GST portal
                             </li>
                             <li className="flex items-start gap-2">
                                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                                Reveal the exact error{revealedIssue ? ` in ${revealedIssue.category}` : ''} that
-                                can invalidate a warranty or tax claim
+                                Reveal the exact error{revealedIssue ? ` in ${revealedIssue.category}` : ''}{' '}
+                                and the correct value
                             </li>
                             <li className="flex items-start gap-2">
                                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />

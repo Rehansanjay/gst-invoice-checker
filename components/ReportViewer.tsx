@@ -484,7 +484,7 @@ export default function ReportViewer({ result, invoiceNumber = 'Invoice', invoic
                 <p className="font-bold mb-1">⚠️ DISCLAIMER</p>
                 <p>
                     This is an automated validation tool. Always consult a qualified Chartered Accountant for final approval before
-                    GST filing. Maximum liability: ₹99 (amount paid).
+                    GST filing. Maximum liability: the amount you paid.
                 </p>
             </Card>
 

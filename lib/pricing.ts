@@ -12,9 +12,9 @@
  * was written to catch for the credit packs. This constant, plus that
  * test's new assertion, closes the single-check side of the same gap.
  *
- * Does not cover the legal-liability-cap text in ReportViewer.tsx and
- * emailService.ts ("Maximum liability: ₹99") — that number is a liability
- * ceiling, not this price, and is intentionally left alone here.
+ * The liability cap in ReportViewer, emailService and reportBuilder says
+ * "the amount you paid", matching section 8 of the terms. It said ₹99,
+ * labelled "(amount paid)", long after the price became ₹49.
  */
 
 export const SINGLE_CHECK_PRICE_RUPEES = 49;
