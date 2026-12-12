@@ -106,7 +106,7 @@ export async function sendEmailReport(
 
   <div class="footer">
     <p>⚠️ <strong>Disclaimer:</strong> This is an automated validation tool. Always consult a qualified Chartered Accountant for final approval before GST filing.</p>
-    <p>© ${new Date().getFullYear()} InvoiceCheck.in • Maximum liability: ₹99</p>
+    <p>© ${new Date().getFullYear()} InvoiceCheck.in • Maximum liability: the amount you paid</p>
   </div>
 </body>
 </html>
