@@ -40,7 +40,11 @@ const securityHeaders = [
       // GA beacons are sent as image requests; Razorpay serves modal icons from cdn;
       // Clarity sends beacons to clarity.ms and syncs via c.bing.com
       "img-src 'self' data: blob: https://*.razorpay.com https://*.google-analytics.com https://*.googletagmanager.com https://*.clarity.ms https://c.bing.com",
-      "connect-src 'self' https://*.supabase.co https://*.razorpay.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io https://*.clarity.ms https://c.bing.com",
+      // GA4 now sends its hits to analytics.google.com (the bare host, which
+      // *.analytics.google.com does not match), www.google.com and
+      // stats.g.doubleclick.net. Blocked, GA recorded 26 visitors in a week
+      // Search Console showed 599 clicks for, and none of the funnel events.
+      "connect-src 'self' https://*.supabase.co https://*.razorpay.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://www.google.com https://stats.g.doubleclick.net https://*.googletagmanager.com https://*.sentry.io https://*.clarity.ms https://c.bing.com",
       // The checkout modal itself is an iframe
       "frame-src https://api.razorpay.com https://checkout.razorpay.com https://*.razorpay.com",
     ].join("; ") + ";",
