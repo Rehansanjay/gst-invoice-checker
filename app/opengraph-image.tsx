@@ -11,10 +11,17 @@ import { ImageResponse } from 'next/og';
  *
  * Generated rather than a static file so it stays in step with the brand and
  * needs no binary asset in the repo. Matches the site's warm palette.
+ *
+ * Dec 2026: rewritten for the person who RECEIVED an invoice, to match the
+ * homepage hero ("Check an invoice before you pay it"); this card is also what
+ * a supplier sees when a customer shares a check on WhatsApp. "Built for CA
+ * firms" went: that channel is dead and the claim was unbacked. The logo tick
+ * is an SVG now: as a text glyph, next/og tried to download a font for it,
+ * got a 400, and drew an empty box.
  */
 
 export const runtime = 'edge';
-export const alt = 'InvoiceCheck.in — GST invoice validation for Indian sellers and CA firms';
+export const alt = 'InvoiceCheck.in — check a GST invoice before you pay it';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -49,7 +56,9 @@ export default function OgImage() {
                             fontWeight: 700,
                         }}
                     >
-                        ✓
+                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FAF8F6" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M5 12.5l4.5 4.5L19 7.5" />
+                        </svg>
                     </div>
                     <div style={{ color: '#FAF8F6', fontSize: '30px', fontWeight: 700 }}>
                         InvoiceCheck.in
@@ -67,7 +76,7 @@ export default function OgImage() {
                             letterSpacing: '-1.5px',
                         }}
                     >
-                        Catch invoice errors
+                        Check an invoice
                     </div>
                     <div
                         style={{
@@ -78,16 +87,16 @@ export default function OgImage() {
                             letterSpacing: '-1.5px',
                         }}
                     >
-                        before the portal does
+                        before you pay it
                     </div>
                     <div style={{ color: '#B8A895', fontSize: '28px', marginTop: '24px' }}>
-                        16 compliance checks · GSTIN, HSN, tax type, place of supply
+                        16 checks · GSTIN, tax type, reverse charge, HSN, arithmetic
                     </div>
                 </div>
 
                 {/* Footer strip */}
                 <div style={{ display: 'flex', gap: '14px' }}>
-                    {['Bulk pre-filing check', 'Built for CA firms', 'Every flag cites its section'].map((t) => (
+                    {['Free, no sign-up', 'Flags input tax credit at risk', 'Every flag cites its section'].map((t) => (
                         <div
                             key={t}
                             style={{
