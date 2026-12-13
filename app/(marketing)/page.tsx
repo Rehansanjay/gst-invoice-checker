@@ -4,10 +4,9 @@ import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import {
   Sparkles, ShieldCheck, BookOpen, Timer, ChevronDown, ArrowRight,
-  Search, ListChecks, Wrench, BellRing, Loader2,
+  Search, ListChecks, Wrench, Loader2,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
-import { WATCH_PRICE_RUPEES } from '@/lib/watch';
 import LoggedInHome from '@/components/LoggedInHome';
 import InvoiceVerifier from '@/components/InvoiceVerifier';
 import CheckTool from '@/components/CheckTool';
@@ -25,7 +24,7 @@ import SectionHeading from '@/components/SectionHeading';
  *
  *   1. Hero — the H1 the page ranks on, plus the instant verifier.
  *   2. Every tool, grouped by the visitor's side of the invoice.
- *   3. Vendor GST Watch — the early-access test, where it can be seen.
+ *   3. (Vendor GST Watch banner, removed Dec 2026: one signup in three months.)
  *   4. How it works, in three steps.
  *   5. FAQ, which also feeds the FAQPage structured data.
  *   6. One closing call to action.
@@ -158,14 +157,20 @@ export default function Home() {
                 Free · No sign-up needed
               </span>
 
+              {/* Dec 2026: Search Console's top queries are "invoice number check",
+                  "gst invoice check online" and "check invoice number online" —
+                  people holding an invoice someone SENT them. The old hero spoke to
+                  the person issuing one ("before the portal rejects it"), and ~94%
+                  of 599 weekly visitors left without running a check. The first
+                  paying customer was a buyer checking a supplier's bill. */}
               <h1 className="font-heading mb-5 text-[2.75rem] leading-[1.05] sm:text-[3.5rem] lg:text-[4rem]" style={{ color: 'var(--warm-cream)' }}>
-                Check Your Invoices{' '}
-                <span style={{ color: 'var(--warm-accent)' }}>in 15 Seconds</span>
+                Check an invoice{' '}
+                <span style={{ color: 'var(--warm-accent)' }}>before you pay it</span>
               </h1>
 
               <p className="mb-6 text-[1.125rem] leading-[1.6] sm:mb-8 sm:text-xl" style={{ color: '#B8A895' }}>
-                A 16-point GST compliance check that catches errors before the portal or the marketplace rejects them.
-                Fix them in minutes, not next month&apos;s amendment.
+                Upload the bill your supplier sent. In 15 seconds we check its GSTIN and its tax, and flag anything
+                that puts your input tax credit at risk. Making your own invoice? Check it before you send it.
               </p>
 
               <a
@@ -200,10 +205,10 @@ export default function Home() {
             <div className="rounded-3xl p-5 sm:p-8" style={{ background: 'var(--warm-bg)' }}>
               <div className="mb-6 max-w-2xl">
                 <h2 className="font-heading text-[1.6rem] leading-tight sm:text-[1.9rem]" style={{ color: 'var(--warm-charcoal)' }}>
-                  Run the full 16-point check
+                  Upload the invoice you received
                 </h2>
                 <p className="mt-2 text-[15px] leading-relaxed" style={{ color: 'var(--warm-text-secondary)' }}>
-                  Upload the invoice itself — a photo or PDF — and we check GSTIN, tax type, HSN, arithmetic and more in one go.
+                  A photo or PDF. We run 16 checks — GSTIN, tax type, reverse charge, HSN and the arithmetic — the mistakes that cost you input tax credit.
                 </p>
               </div>
               <Suspense fallback={<div className="flex min-h-[200px] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>}>
@@ -216,7 +221,7 @@ export default function Home() {
               or e-invoice QR someone else issued is well-formed, no upload. */}
           <div id="verify" className="scroll-mt-24 pb-16 md:pb-24">
             <p className="mb-4 text-sm font-medium" style={{ color: '#9E8A78' }}>
-              Or just checking a GSTIN or e-invoice QR someone sent you?
+              Only have the supplier&apos;s GSTIN, or the QR from an e-invoice?
             </p>
             <InvoiceVerifier />
           </div>
@@ -255,35 +260,9 @@ export default function Home() {
         <ToolDirectory />
       </Section>
 
-      {/* ═══════════════ 3. VENDOR GST WATCH ═══════════════ */}
-      <section className="py-4 md:py-6" style={{ background: 'var(--warm-bg)' }}>
-        <div className="container mx-auto max-w-6xl px-5 sm:px-6 lg:px-8">
-          <div
-            className="flex flex-col gap-6 rounded-3xl p-7 sm:p-10 md:flex-row md:items-center md:justify-between"
-            style={{ background: 'var(--warm-accent)' }}
-          >
-            <div className="max-w-2xl">
-              <p className="mb-3 inline-flex items-center gap-2 text-[12.5px] font-semibold uppercase tracking-[0.14em]" style={{ color: '#F5DCCB' }}>
-                <BellRing className="h-4 w-4" /> New · early access
-              </p>
-              <h2 className="font-heading text-[1.9rem] leading-[1.1] sm:text-[2.25rem]" style={{ color: 'var(--warm-cream)' }}>
-                Know when a supplier stops filing, before it costs you ITC
-              </h2>
-              <p className="mt-3 text-[1.0625rem] leading-relaxed" style={{ color: '#F5E6DA' }}>
-                Vendor GST Watch checks every supplier&apos;s GSTIN and return filing each month, and alerts you when one
-                lapses. ₹{WATCH_PRICE_RUPEES}/month early-access price. Not built yet: tell us if you want it.
-              </p>
-            </div>
-            <Link
-              href="/vendor-gst-watch"
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-6 py-4 text-[16px] font-semibold transition-transform hover:-translate-y-0.5"
-              style={{ background: 'var(--warm-cream)', color: 'var(--warm-charcoal)' }}
-            >
-              Get early access <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-        </div>
-      </section>
+      {/* The Vendor GST Watch early-access banner sat here from Sep to Dec 2026
+          and drew one signup in three months, so it was taken off the homepage.
+          /vendor-gst-watch itself still exists and is still linked from the tools. */}
 
       {/* ═══════════════ 4. HOW IT WORKS ═══════════════ */}
       <Section>
@@ -322,7 +301,7 @@ export default function Home() {
         <SectionHeading
           tone="dark"
           title="Check an invoice before it costs you"
-          subtitle="Start with a GSTIN or an e-invoice QR at the top of the page, or run the full 16-point check."
+          subtitle="Upload the invoice your supplier sent at the top of the page, or start with just their GSTIN."
         />
         <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
           <a href="#verify" className="btn-warm-primary inline-flex items-center gap-2 px-7 py-4 text-[16px]">
