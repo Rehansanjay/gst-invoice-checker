@@ -6,16 +6,17 @@
  * TTL, migrations/add_gstin_lookups.sql), with an env-driven provider
  * adapter behind it.
  *
- * Used only by the paid full-report flow (checkProcessingService.ts),
- * never by the free InvoiceVerifier homepage widget — that tool has no
- * paywall, so a live lookup there would spend money with zero revenue
- * attached and cannibalize the thing this app actually sells.
+ * Dec 2026: the provider is IndiaCos (Rs 0.40 per successful lookup, read
+ * from the GST portal, includes return filings). It is used by the paid
+ * report AND, since then, by the free verifier through /api/gstin-status:
+ * most visitors search "invoice number check" wanting to know whether a
+ * supplier is real, and "Active / Cancelled" is that answer. The free route
+ * shows status and name only; filing detail stays in the paid report. A
+ * daily cap on live calls (GSTIN_LIVE_DAILY_CAP) bounds the spend.
  *
- * No GSTIN_API_KEY is configured yet, and no provider has been chosen —
- * this ships as a pluggable scaffold that degrades to an explicit
- * "offline" result (never a thrown error, never a guess dressed up as
- * data) until both are set. Swapping providers later means adding a case
- * to `callProvider`, not touching the cache or the call site.
+ * With no GSTIN_API_KEY it degrades to an explicit "offline" result (never
+ * a thrown error, never a guess dressed up as data). GSTIN_API_PROVIDER
+ * defaults to 'indiacos' when a key is set.
  */
 
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -66,7 +67,7 @@ function rowToResult(row: GstinLookupRow): GstinStatusResult {
  */
 async function callProvider(gstin: string): Promise<Omit<GstinStatusResult, 'gstin' | 'source'> | null> {
     const apiKey = process.env.GSTIN_API_KEY;
-    const provider = process.env.GSTIN_API_PROVIDER;
+    const provider = process.env.GSTIN_API_PROVIDER || 'indiacos';
 
     if (!apiKey || !provider) return null;
 
@@ -75,6 +76,24 @@ async function callProvider(gstin: string): Promise<Omit<GstinStatusResult, 'gst
             // Each case owns its own request shape and response mapping.
             // Add a new provider by adding a case here — the cache and the
             // call site never need to change.
+            case 'indiacos': {
+                // GET /api/v1/gst/{gstin}. A GSTIN never seen before comes back
+                // 202 "checking" (not billed); treat it as offline for now
+                // rather than holding the visitor for a retry.
+                const res = await fetch(`https://indiacos.com/api/v1/gst/${gstin}`, {
+                    headers: { Authorization: `Bearer ${apiKey}` },
+                    signal: AbortSignal.timeout(12000),
+                });
+                if (res.status !== 200) return null;
+                const data = await res.json();
+                if (!data || typeof data !== 'object' || !data.status) return null;
+                return {
+                    status: normaliseStatus(data.status),
+                    legalName: data.legal_name ?? undefined,
+                    taxpayerType: normaliseTaxpayerType(data.taxpayer_type),
+                    lastFiledAt: latestFiledOn(data.return_filings),
+                };
+            }
             case 'sandbox': {
                 const res = await fetch(`https://api.sandbox.co.in/gsp/public/gstin/${gstin}/details`, {
                     headers: { Authorization: `Bearer ${apiKey}` },
@@ -113,15 +132,32 @@ async function callProvider(gstin: string): Promise<Omit<GstinStatusResult, 'gst
     }
 }
 
-function normaliseStatus(raw: unknown): GstinLiveStatus {
+interface ReturnFiling { form?: string; status?: string; filed_on?: string | null }
+
+/** Most recent filed_on across the returns IndiaCos lists, or null. */
+export function latestFiledOn(filings: unknown): string | null {
+    if (!Array.isArray(filings)) return null;
+    let latest: string | null = null;
+    for (const f of filings as ReturnFiling[]) {
+        const d = f?.filed_on;
+        if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d) && /^filed\b/i.test(String(f.status ?? 'Filed').trim())) {
+            if (!latest || d > latest) latest = d.slice(0, 10);
+        }
+    }
+    return latest;
+}
+
+export function normaliseStatus(raw: unknown): GstinLiveStatus {
     const s = String(raw ?? '').toLowerCase();
-    if (s.includes('active')) return 'Active';
-    if (s.includes('cancel')) return 'Cancelled';
+    // Cancelled/suspended first: "Inactive" or "Cancelled ... active" must
+    // never read as Active.
+    if (s.includes('cancel') || s.includes('inactive')) return 'Cancelled';
     if (s.includes('suspend')) return 'Suspended';
+    if (s.includes('active')) return 'Active';
     return 'Unknown';
 }
 
-function normaliseTaxpayerType(raw: unknown): GstinTaxpayerType {
+export function normaliseTaxpayerType(raw: unknown): GstinTaxpayerType {
     const s = String(raw ?? '').toLowerCase();
     if (s.includes('composition')) return 'Composition';
     if (s.includes('regular')) return 'Regular';
@@ -133,7 +169,19 @@ function normaliseTaxpayerType(raw: unknown): GstinTaxpayerType {
  * failure returns an "offline" result rather than throwing, so this can
  * never be what breaks a paid report from generating.
  */
-export async function getGstinStatus(gstin: string): Promise<GstinStatusResult> {
+/** Live lookups made today (IST), counted from the cache table. */
+async function liveCallsToday(): Promise<number> {
+    const now = new Date();
+    const ist = new Date(now.getTime() + 5.5 * 3600 * 1000);
+    const startIst = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - 5.5 * 3600 * 1000;
+    const { count } = await supabaseAdmin
+        .from('gstin_lookups')
+        .select('gstin', { count: 'exact', head: true })
+        .gte('fetched_at', new Date(startIst).toISOString());
+    return count ?? 0;
+}
+
+export async function getGstinStatus(gstin: string, opts: { respectDailyCap?: boolean } = {}): Promise<GstinStatusResult> {
     const normalised = gstin.trim().toUpperCase();
 
     try {
@@ -147,6 +195,15 @@ export async function getGstinStatus(gstin: string): Promise<GstinStatusResult> 
         if (cached) return rowToResult(cached as GstinLookupRow);
     } catch (err) {
         console.error('[gstinStatusService] Cache read failed:', err);
+    }
+
+    if (opts.respectDailyCap) {
+        const cap = Number(process.env.GSTIN_LIVE_DAILY_CAP ?? 300);
+        try {
+            if ((await liveCallsToday()) >= cap) return { gstin: normalised, source: 'offline' };
+        } catch {
+            return { gstin: normalised, source: 'offline' };
+        }
     }
 
     const live = await callProvider(normalised);

@@ -33,6 +33,7 @@ export type FunnelEvent =
     | 'purchase'
     | 'bulk_check_completed'
     | 'verify_gstin'
+    | 'verify_gstin_live'
     | 'verify_qr'
     | 'verify_full_check_clicked'
     | 'watch_prompt_clicked'
