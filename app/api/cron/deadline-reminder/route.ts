@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
 import { reminderForToday, formatDueDate, todayIST, type DeadlineWindow } from '@/lib/gstDeadlines';
 import { unsubscribeUrl } from '@/lib/unsubscribe';
+import { isSendableEmail } from '@/lib/emailHygiene';
 
 /**
  * Monthly GST filing reminder.
@@ -115,7 +116,10 @@ export async function GET(request: NextRequest) {
   }
   for (const l of leads ?? []) if (l.email) recipients.add(String(l.email).toLowerCase());
 
-  const list = [...recipients];
+  // Junk addresses bounce, and bounces hurt delivery of paid reports too.
+  const list = [...recipients].filter(isSendableEmail);
+  const skipped = recipients.size - list.length;
+  if (skipped > 0) console.log(`Deadline reminder: skipped ${skipped} placeholder/disposable address(es)`);
   if (list.length === 0) {
     return NextResponse.json({ message: 'No recipients', sent: 0, return: window.return });
   }

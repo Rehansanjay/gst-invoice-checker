@@ -112,11 +112,18 @@ export default function CheckResultPreview({
     // checkouts opened at ₹49 before this, 10 were closed without a single
     // payment attempt. Asking here, with the reason given, lets Razorpay skip
     // that screen and open straight on UPI.
+    //
+    // Optional since 19 Dec 2026: required, together with the email, it became
+    // a two-field wall in front of the button. From 13 to 18 Dec, 24 real
+    // checks (7 risky, invoices averaging ₹16–25 lakh) produced zero checkouts,
+    // against ~5 a week before. Razorpay still asks for it if left blank.
     const [phone, setPhone] = useState('');
     const [phoneTouched, setPhoneTouched] = useState(false);
     const phoneDigits = phone.replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, '');
     const phoneOk = /^[6-9]\d{9}$/.test(phoneDigits);
-    const showPhoneError = phoneTouched && !phoneOk;
+    const phoneBlank = phoneDigits.length === 0;
+    const phoneAcceptable = phoneBlank || phoneOk;
+    const showPhoneError = phoneTouched && !phoneAcceptable;
     const {
         healthScore,
         scoreBreakdown,
@@ -400,7 +407,7 @@ export default function CheckResultPreview({
 
                 <div className="mx-auto mb-4 max-w-sm text-left">
                     <label htmlFor="report-phone" className="mb-1.5 block text-sm font-semibold text-slate-800">
-                        Mobile number
+                        Mobile number <span className="font-normal text-slate-500">(optional)</span>
                     </label>
                     <div className="flex">
                         <span className="inline-flex items-center rounded-l-md border border-r-0 border-input bg-slate-50 px-3 text-sm text-slate-500">
@@ -423,11 +430,11 @@ export default function CheckResultPreview({
                     </div>
                     {showPhoneError ? (
                         <p id="report-phone-error" className="mt-1.5 text-xs text-red-600">
-                            Enter a 10-digit Indian mobile number.
+                            Enter a 10-digit Indian mobile number, or leave it blank.
                         </p>
                     ) : (
                         <p id="report-phone-hint" className="mt-1.5 text-xs text-slate-500">
-                            Razorpay needs this to pay by UPI. Entering it here takes you straight to your UPI app.
+                            Optional. Razorpay asks for it before UPI; entering it here skips that step.
                         </p>
                     )}
                 </div>
@@ -435,12 +442,12 @@ export default function CheckResultPreview({
                 <Button
                     size="lg"
                     onClick={() => {
-                        if (emailMissing || !phoneOk) {
+                        if (emailMissing || !phoneAcceptable) {
                             setEmailTouched(true);
                             setPhoneTouched(true);
                             return;
                         }
-                        onUnlock(reportEmail.trim(), `+91${phoneDigits}`);
+                        onUnlock(reportEmail.trim(), phoneBlank ? '' : `+91${phoneDigits}`);
                     }}
                     // Not disabled on a missing email: a dead button explains
                     // nothing. Let it be pressed and say why.
