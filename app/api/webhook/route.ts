@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { processInvoiceCheck } from '@/lib/services/checkProcessingService';
+import { fulfilSupplierReport } from '@/lib/services/supplierReportDelivery';
 
 export async function POST(request: NextRequest) {
     try {
@@ -86,6 +87,20 @@ export async function POST(request: NextRequest) {
             // If quick check, trigger processing
             if (paymentRecord.payment_type === 'quick_check') {
                 await handleQuickCheck(paymentRecord);
+            }
+
+            // Supplier report: deliver by email from here, so a buyer whose
+            // browser never returns from Razorpay (common with UPI on phones)
+            // still gets what they paid for. Failures are logged, not thrown:
+            // a 500 makes Razorpay retry, and the next retry is skipped as
+            // already captured anyway.
+            if (paymentRecord.payment_type === 'supplier_report') {
+                try {
+                    const r = await fulfilSupplierReport(payment.order_id, payment.id);
+                    if (!r.ok) console.error('[webhook] supplier report not fulfilled:', r.error);
+                } catch (err) {
+                    console.error('[webhook] supplier report fulfilment threw:', err);
+                }
             }
         }
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { isSendableEmail } from '@/lib/emailHygiene';
+import { fulfilSupplierReport } from '@/lib/services/supplierReportDelivery';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { unsubscribeUrl } from '@/lib/unsubscribe';
 import {
@@ -37,6 +38,11 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    // Safety net first: a supplier report paid for but never delivered (the
+    // browser did not return and the webhook could not read the GST record)
+    // is fulfilled here, at most once a day, instead of being forgotten.
+    const fulfilled = await sweepUndeliveredSupplierReports();
+
     const now = Date.now();
     const from = new Date(now - 48 * 3600_000).toISOString();
     const to = new Date(now - 1 * 3600_000).toISOString();
@@ -55,7 +61,7 @@ export async function GET(request: NextRequest) {
         console.error('checkout-reminder: payments query failed:', error.message);
         return NextResponse.json({ error: 'query failed' }, { status: 500 });
     }
-    if (!payments?.length) return NextResponse.json({ candidates: 0, sent: 0 });
+    if (!payments?.length) return NextResponse.json({ candidates: 0, sent: 0, supplierReportsDelivered: fulfilled });
 
     const { data: checks } = await supabaseAdmin
         .from('checks')
@@ -147,6 +153,31 @@ export async function GET(request: NextRequest) {
         candidates: payments.length,
         chosen: chosenIds.size,
         sent,
+        supplierReportsDelivered: fulfilled,
         errors: errors.length ? errors.slice(0, 10) : undefined,
     });
+}
+
+async function sweepUndeliveredSupplierReports(): Promise<number> {
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60_000).toISOString();
+    const { data: stuck } = await supabaseAdmin
+        .from('payments')
+        .select('razorpay_order_id, razorpay_payment_id')
+        .eq('payment_type', 'supplier_report')
+        .eq('status', 'captured')
+        .lt('created_at', tenMinutesAgo)
+        .limit(20);
+    let done = 0;
+    for (const p of stuck ?? []) {
+        if (!p.razorpay_order_id || !p.razorpay_payment_id) continue;
+        try {
+            const r = await fulfilSupplierReport(String(p.razorpay_order_id), String(p.razorpay_payment_id));
+            if (r.ok) done++;
+            else console.error('[checkout-reminder] supplier report still undelivered:', r.error);
+        } catch (err) {
+            console.error('[checkout-reminder] supplier report sweep failed:', err);
+        }
+    }
+    if (done) console.log(`[checkout-reminder] delivered ${done} stuck supplier report(s)`);
+    return done;
 }

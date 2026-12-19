@@ -45,14 +45,17 @@ ok('a "Not Filed" 3B does not count as filed', buildSupplierReport({ ...active, 
 ok('price constant consistent', SUPPLIER_REPORT_PRICE_PAISE === SUPPLIER_REPORT_PRICE_RUPEES * 100);
 
 // The GSTIN a payment buys must come from the Razorpay order, not the request.
+const delivery = fs.readFileSync('lib/services/supplierReportDelivery.ts', 'utf8');
 const deliver = fs.readFileSync('app/api/supplier-report/deliver/route.ts', 'utf8');
-ok('deliver reads the GSTIN from order notes', /orders\.fetch\(razorpayOrderId\)/.test(deliver) && /notes\.gstin/.test(deliver));
+ok('fulfilment reads the GSTIN from order notes', /orders\.fetch\(orderId\)/.test(delivery) && /notes\.gstin/.test(delivery));
 ok('deliver schema takes no gstin from the client', !/gstin:\s*z\./.test(deliver));
-ok('deliver refuses a completed payment', /status === 'completed'/.test(deliver));
+ok('deliver verifies the signature before fulfilling', deliver.indexOf('verifyPaymentSignature(') < deliver.indexOf('fulfilSupplierReport('));
+ok('one email per payment: claim with a conditional update before emailing', /\.neq\('status', 'completed'\)/.test(delivery) && delivery.indexOf(".neq('status', 'completed')") < delivery.indexOf('emails.send('));
 const order = fs.readFileSync('app/api/supplier-report/order/route.ts', 'utf8');
 ok('order refuses to sell without a data key', /GSTIN_API_KEY/.test(order));
 const webhook = fs.readFileSync('app/api/webhook/route.ts', 'utf8');
 ok('webhook never downgrades a completed payment', /\.eq\('status', 'completed'\)/.test(webhook));
+ok('webhook fulfils supplier reports itself (UPI browser may never return)', /payment_type === 'supplier_report'/.test(webhook) && /fulfilSupplierReport\(payment\.order_id/.test(webhook));
 
 console.log(`supplier-report: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
