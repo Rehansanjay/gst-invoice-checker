@@ -45,6 +45,19 @@ export async function POST(request: NextRequest) {
             }
             // ────────────────────────────────────────────────────────
 
+            // A row the product route already marked 'completed' (supplier
+            // report, MSME certificate) must not be put back to 'captured':
+            // 'completed' is what stops one payment being redeemed twice.
+            const { data: delivered } = await supabaseAdmin
+                .from('payments')
+                .select('id')
+                .eq('razorpay_order_id', payment.order_id)
+                .eq('status', 'completed')
+                .maybeSingle();
+            if (delivered) {
+                return NextResponse.json({ success: true, skipped: true });
+            }
+
             // Update payment record
             const { data: paymentRecord } = await supabaseAdmin
                 .from('payments')

@@ -29,3 +29,12 @@ export const SINGLE_CHECK_PRICE_PAISE = SINGLE_CHECK_PRICE_RUPEES * 100;
  */
 export const BULK_UNLOCK_PRICE_RUPEES = 299;
 export const BULK_UNLOCK_PRICE_PAISE = BULK_UNLOCK_PRICE_RUPEES * 100;
+
+/**
+ * The supplier filing report sold from the free GSTIN box (Dec 2026): live
+ * registration status plus the supplier's GSTR-1 / GSTR-3B filing record, for
+ * a visitor who has only a GSTIN, not a whole invoice. Same price as a single
+ * check while price-by-stake is being tested.
+ */
+export const SUPPLIER_REPORT_PRICE_RUPEES = 49;
+export const SUPPLIER_REPORT_PRICE_PAISE = SUPPLIER_REPORT_PRICE_RUPEES * 100;
