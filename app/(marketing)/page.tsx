@@ -40,7 +40,7 @@ import SectionHeading from '@/components/SectionHeading';
 const HOMEPAGE_FAQS: { q: string; a: string }[] = [
   {
     q: 'Is my invoice data secure?',
-    a: 'Free checks are processed in memory and never written to our database — nothing about that invoice is kept. The GSTIN and e-invoice QR checks at the top of this page run entirely in your browser, so nothing is uploaded at all. If you pay for a full report, we do store the invoice details, because that is what lets you re-open, download and email the report afterwards. We never sell your data or use it to train AI models, and you can ask us to delete a stored check at any time.',
+    a: 'Free checks are processed in memory and never written to our database — nothing about that invoice is kept. The e-invoice QR check runs entirely in your browser. The GSTIN check sends only the GSTIN itself, to look up its live status in GST records. If you pay for a full report, we do store the invoice details, because that is what lets you re-open, download and email the report afterwards. We never sell your data or use it to train AI models, and you can ask us to delete a stored check at any time.',
   },
   {
     q: 'Does this replace my CA?',
@@ -48,7 +48,7 @@ const HOMEPAGE_FAQS: { q: string; a: string }[] = [
   },
   {
     q: 'What if the government GST portal is down?',
-    a: 'Nothing here depends on it. Every check runs on the invoice itself — GSTIN structure and checksum, tax arithmetic, HSN, numbering and dates — so it works whether the portal is up or not. The one thing only the portal can tell you is whether a GSTIN is currently active, and we link you to the portal search for that.',
+    a: 'Nothing here depends on it. Every check runs on the invoice itself — GSTIN structure and checksum, tax arithmetic, HSN, numbering and dates — so it works whether the portal is up or not. Whether a GSTIN is currently active comes from GST records; if that lookup is unavailable, we say so and link you to the portal search.',
   },
   {
     q: 'Does this integrate with Tally or Zoho?',

@@ -8,11 +8,11 @@
  * four sections first; they leave in about 13 seconds. This answers the
  * question they came with in one field, and only then offers the full check.
  *
- * Everything runs in the browser. The GSTIN and the QR never leave the
- * device, which is also why the result is careful about what it can know:
- * a well-formed GSTIN is not proof of an active registration, and a decoded
- * QR is not a verified signature. Both say so and link to where the
- * government answers that part.
+ * The QR is read in the browser and never leaves the device. A GSTIN that
+ * passes format and checksum is looked up on the server (/api/gstin-status)
+ * for its live GST status and registered name (Dec 2026); if that lookup is
+ * unavailable, the result falls back to saying only that the number is
+ * correctly formed. A decoded QR is not a verified signature, and says so.
  */
 
 import { useState, useRef } from 'react';
@@ -99,7 +99,46 @@ function PortalNote() {
     );
 }
 
-function GstinResult({ r }: { r: GstinReading }) {
+type LiveStatus = {
+    source: 'cache' | 'live' | 'offline';
+    status?: 'Active' | 'Cancelled' | 'Suspended' | 'Unknown';
+    legalName?: string;
+    taxpayerType?: 'Regular' | 'Composition' | 'Unknown';
+};
+
+function LiveStatusBlock({ live, loading }: { live: LiveStatus | null; loading: boolean }) {
+    if (loading) {
+        return (
+            <p className="mt-3 flex items-center gap-2 text-[13.5px]" style={{ color: 'var(--warm-text-secondary)' }}>
+                <Loader2 className="w-4 h-4 animate-spin" /> Checking GST records…
+            </p>
+        );
+    }
+    if (!live || live.source === 'offline' || !live.status || live.status === 'Unknown') return <PortalNote />;
+    if (live.status === 'Active') {
+        return (
+            <div className="mt-3">
+                <Verdict good title="Registered and active on GST">
+                    {live.legalName ? <>Registered to <strong>{live.legalName}</strong>. Check this matches the name on the invoice.</> : 'Check the name on the GST portal matches the invoice.'}
+                    {live.taxpayerType === 'Composition' && (
+                        <> This supplier is under the <strong>composition scheme</strong>: they cannot charge GST, so you cannot claim input tax credit on their invoices.</>
+                    )}
+                </Verdict>
+            </div>
+        );
+    }
+    return (
+        <div className="mt-3">
+            <Verdict good={false} title={`This GSTIN is ${live.status.toLowerCase()}`}>
+                {live.legalName && <>Registered to <strong>{live.legalName}</strong>. </>}
+                A supplier whose registration is {live.status.toLowerCase()} should not be charging GST.
+                Ask them before you pay: input tax credit on invoices issued after cancellation cannot be claimed.
+            </Verdict>
+        </div>
+    );
+}
+
+function GstinResult({ r, live, liveLoading }: { r: GstinReading; live: LiveStatus | null; liveLoading: boolean }) {
     if (!r.valid) {
         return (
             <Verdict good={false} title="This GSTIN cannot be real">
@@ -117,7 +156,7 @@ function GstinResult({ r }: { r: GstinReading }) {
                 <Row label="PAN inside it" value={r.pan ?? ''} />
                 <Row label="Holder type" value={r.holderType ?? 'Unknown'} />
             </div>
-            <PortalNote />
+            <LiveStatusBlock live={live} loading={liveLoading} />
         </>
     );
 }
@@ -168,6 +207,8 @@ export default function InvoiceVerifier() {
     const [gstin, setGstin] = useState('');
     const [qrText, setQrText] = useState('');
     const [gstinResult, setGstinResult] = useState<GstinReading | null>(null);
+    const [live, setLive] = useState<LiveStatus | null>(null);
+    const [liveLoading, setLiveLoading] = useState(false);
     const [qrResult, setQrResult] = useState<QrReading | null>(null);
     const [qrError, setQrError] = useState('');
     const [reading, setReading] = useState(false);
@@ -178,7 +219,23 @@ export default function InvoiceVerifier() {
         if (!gstin.trim()) return;
         const r = readGstin(gstin);
         setGstinResult(r);
+        setLive(null);
         track('verify_gstin', { valid: r.valid });
+        if (!r.valid) return;
+        // Only a well-formed GSTIN is ever looked up (each live answer is a paid call).
+        setLiveLoading(true);
+        fetch('/api/gstin-status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ gstin: r.normalised }),
+        })
+            .then((res) => (res.ok ? res.json() : { source: 'offline' }))
+            .then((data: LiveStatus) => {
+                setLive(data);
+                track('verify_gstin_live', { source: data.source, status: data.status ?? 'none' });
+            })
+            .catch(() => setLive({ source: 'offline' }))
+            .finally(() => setLiveLoading(false));
     };
 
     const showQr = (text: string) => {
@@ -231,7 +288,7 @@ export default function InvoiceVerifier() {
                 Is this invoice genuine?
             </p>
             <p className="text-[13.5px] mb-4" style={{ color: 'var(--warm-text-secondary)' }}>
-                Check the supplier&apos;s GSTIN, or read the QR on an e-invoice. Free, instant, nothing uploaded.
+                Check whether a supplier&apos;s GSTIN is active on GST, or read the QR on an e-invoice. Free and instant.
             </p>
 
             <div className="flex gap-1 p-1 rounded-xl mb-4" style={{ background: 'var(--warm-bg-alt)' }}>
@@ -245,7 +302,7 @@ export default function InvoiceVerifier() {
                     <input
                         id="verify-gstin"
                         value={gstin}
-                        onChange={(e) => { setGstin(e.target.value); setGstinResult(null); }}
+                        onChange={(e) => { setGstin(e.target.value); setGstinResult(null); setLive(null); }}
                         placeholder="e.g. 27AAPFU0939F1ZV"
                         maxLength={20}
                         autoCapitalize="characters"
@@ -291,7 +348,7 @@ export default function InvoiceVerifier() {
             {hasResult && (
                 <div className="mt-5 pt-4 border-t" style={{ borderColor: 'var(--warm-border)' }} aria-live="polite">
                     <div data-clarity-mask="true">
-                        {mode === 'gstin' && gstinResult && <GstinResult r={gstinResult} />}
+                        {mode === 'gstin' && gstinResult && <GstinResult r={gstinResult} live={live} liveLoading={liveLoading} />}
                         {mode === 'qr' && qrResult && <QrResult r={qrResult} />}
                     </div>
 

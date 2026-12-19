@@ -1,6 +1,8 @@
 -- ─────────────────────────────────────────────────────────────────────
 -- gstin_lookups: cached live GSTIN status, keyed by GSTIN
 --
+-- (Dec 2026: also used by the free verifier via /api/gstin-status, with a
+-- daily cap on live calls. The note below is the original design.)
 -- Backs lib/services/gstinStatusService.ts, used in the paid full-report
 -- flow (checkProcessingService.ts) after payment, never in the free
 -- InvoiceVerifier widget — that's an unauthenticated tool with no paywall,
