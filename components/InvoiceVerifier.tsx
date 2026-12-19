@@ -22,6 +22,7 @@ import { readGstin, type GstinReading } from '@/lib/gstin';
 import { readEInvoiceQr, OFFICIAL_QR_VERIFIER_URL, type QrReading } from '@/lib/einvoiceQr';
 import { track } from '@/lib/analytics';
 import FeedbackPrompt from '@/components/FeedbackPrompt';
+import SupplierReportOffer from '@/components/SupplierReportOffer';
 
 type Mode = 'gstin' | 'qr';
 
@@ -369,7 +370,12 @@ export default function InvoiceVerifier() {
                         it the same weight as the other offer. The format check above cannot
                         answer whether this supplier is actually filing, which is the thing that
                         costs money, so this is a genuine next question rather than an upsell. */}
-                    {mode === 'gstin' && gstin.trim().length > 0 && (
+                    {/* With a live answer, the next question ("are they filing?") is now
+                        something we can actually sell: the supplier filing report. */}
+                    {mode === 'gstin' && gstinResult?.valid && live && live.source !== 'offline' && live.status && live.status !== 'Unknown' && (
+                        <SupplierReportOffer gstin={gstinResult.normalised} />
+                    )}
+                    {mode === 'gstin' && gstin.trim().length > 0 && !(gstinResult?.valid && live && live.source !== 'offline' && live.status && live.status !== 'Unknown') && (
                         <div
                             className="mt-4 rounded-lg px-4 py-3"
                             style={{ background: 'var(--warm-cream-dark)' }}
