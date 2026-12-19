@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
+import { isSendableEmail } from '@/lib/emailHygiene';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { unsubscribeUrl } from '@/lib/unsubscribe';
 import {
@@ -86,6 +87,8 @@ export async function GET(request: NextRequest) {
     const rows: AbandonedCheckout[] = payments.flatMap((p) => {
         const c = checkByPayment.get(p.id);
         if (!c) return [];
+        // Placeholder and disposable addresses only bounce; see lib/emailHygiene.
+        if (!isSendableEmail(String(p.customer_email))) return [];
         const issues: IssueLike[] = Array.isArray(c.issues_found) ? c.issues_found : [];
         return [{
             paymentId: p.id,

@@ -99,7 +99,8 @@ ok('a resume link reloads the check', /purpose=resume/.test(tool) && /handleSubm
 
 const preview = read('components/CheckResultPreview.tsx');
 ok('the unlock panel asks for a mobile number', /id="report-phone"/.test(preview));
-ok('the unlock panel will not proceed without a valid number', /emailMissing \|\| !phoneOk/.test(preview));
+ok('the mobile number is optional: blank passes, a malformed one does not', /phoneAcceptable = phoneBlank \|\| phoneOk/.test(preview) && /emailMissing \|\| !phoneAcceptable/.test(preview));
+ok('a blank mobile reaches Razorpay as no prefill, not "+91"', /phoneBlank \? '' :/.test(preview));
 ok('the unlock panel shows the Razorpay line', /Secured by Razorpay/.test(preview));
 
 ok('the pay button label wraps instead of clipping the price on phones', /whitespace-normal/.test(preview));
