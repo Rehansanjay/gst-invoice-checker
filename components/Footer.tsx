@@ -44,6 +44,11 @@ export default function Footer() {
                                 </Link>
                             </li>
                             <li>
+                                <Link href="/gst-number-check" className="transition-colors" style={{ color: '#9E8A78' }}>
+                                    GST Number Check
+                                </Link>
+                            </li>
+                            <li>
                                 <Link href="/verify-invoice" className="transition-colors" style={{ color: '#9E8A78' }}>
                                     Verify an Invoice
                                 </Link>

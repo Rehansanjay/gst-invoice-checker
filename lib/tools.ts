@@ -32,6 +32,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
         title: 'You received an invoice',
         blurb: 'Make sure it is genuine and that your input tax credit is safe.',
         tools: [
+            { href: '/gst-number-check', label: 'GST number check', desc: 'Is this GSTIN active, and are they filing?', badge: 'New' },
             { href: '/verify-invoice', label: 'Verify an invoice', desc: 'Is an invoice you were given genuine?' },
             { href: '/vendor-invoice-check', label: 'Check vendor invoices', desc: 'Catch defects before you claim ITC' },
             { href: '/vendor-gst-watch', label: 'Vendor GST Watch', desc: 'Get told when a supplier stops filing', badge: 'New' },
