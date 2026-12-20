@@ -10,6 +10,11 @@ const SUP = '27AAPFU0939F1ZV'; // Maharashtra
 const BUY_MH = '27AACCM1234C1Z2'; // Maharashtra
 const BUY_KA = '29AACCM1234C1ZY'; // Karnataka
 
+// Dates relative to today. A fixed '2025-12-15' ("8 months ago") silently
+// crossed the 1-year warning on 15 Dec 2026 and turned this suite red.
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const monthsAgo = (n: number) => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 10); };
+
 const line = (o: Partial<LineItem>): LineItem => ({
     lineNumber: 1, description: 'Goods', hsnCode: '7307', quantity: 1, rate: 1000,
     taxableAmount: 1000, taxRate: 18, taxType: 'CGST_SGST', cgst: 90, sgst: 90, igst: 0,
@@ -17,7 +22,7 @@ const line = (o: Partial<LineItem>): LineItem => ({
 });
 
 const inv = (o: Partial<ParsedInvoice>): ParsedInvoice => ({
-    invoiceNumber: 'INV-1', invoiceDate: '2026-08-01', supplierGSTIN: SUP, buyerGSTIN: BUY_MH,
+    invoiceNumber: 'INV-1', invoiceDate: daysAgo(30), supplierGSTIN: SUP, buyerGSTIN: BUY_MH,
     lineItems: [line({})], taxableTotalAmount: 1000, totalTaxAmount: 180, invoiceTotalAmount: 1180,
     invoiceType: 'tax_invoice', placeOfSupply: '27', reverseCharge: false, ...o,
 });
@@ -155,7 +160,7 @@ const cases: { name: string; invoice: ParsedInvoice }[] = [
     },
     {
         name: 'Invoice dated 8 months ago (within the year)',
-        invoice: inv({ invoiceNumber: 'A-14', invoiceDate: '2025-12-15' }),
+        invoice: inv({ invoiceNumber: 'A-14', invoiceDate: monthsAgo(8) }),
     },
     {
         name: 'Invoice number with a slash',
