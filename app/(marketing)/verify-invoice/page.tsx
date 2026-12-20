@@ -105,6 +105,7 @@ const FAQS: { q: string; a: string }[] = [
 ];
 
 const RELATED = [
+    { href: '/gst-number-check', title: 'GST number check: is this supplier active and filing?' },
     { href: '/guides/verify-supplier-invoice-before-payment', title: 'How to verify a supplier\'s invoice before you pay it' },
     { href: '/guides/how-to-check-gstin-on-invoice', title: 'How to check the GSTIN on an invoice' },
     { href: '/guides/how-to-check-fake-gst-invoice', title: 'How to check whether a GST invoice is genuine' },
