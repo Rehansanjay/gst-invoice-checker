@@ -51,7 +51,11 @@ type ExtractedLine = z.infer<typeof extractedLineItemSchema>;
 /** The GST rate a printed tax amount works out to, if it is a rate that exists. */
 function rateFromTax(tax: number, taxable: number): number | null {
     if (taxable <= 0) return null;
-    return VALID_GST_RATES.find((r) => Math.abs((taxable * r) / 100 - tax) <= 0.5) ?? null;
+    // The nearest rate, not the first within reach: on an ₹8 item, 12% and 18%
+    // are both within 50 paise, and the first match read 18% as 12%.
+    const off = (r: number) => Math.abs((taxable * r) / 100 - tax);
+    const nearest = [...VALID_GST_RATES].sort((a, b) => off(a) - off(b))[0];
+    return off(nearest) <= 0.5 ? nearest : null;
 }
 
 function buildLine(item: ExtractedLine, index: number, unread: string[]): LineItem {
@@ -105,6 +109,10 @@ export function buildExtractedInvoice(
     const sumTax = lineItems.reduce((s, l) => s + l.cgst + l.sgst + l.igst, 0);
     const taxableTotalAmount = extracted.taxableTotalAmount ?? sumTaxable;
     const totalTaxAmount = extracted.totalTaxAmount ?? sumTax;
+    // quantity × rate ignores a discount shown only in the summary. If it does
+    // not reach the printed total, the line value was never really read.
+    const guessedTaxable = (extracted.lineItems ?? []).some((l) => l.taxableAmount == null);
+    if (guessedTaxable && Math.abs(sumTaxable - taxableTotalAmount) > 1) unread.push('taxable value of each line');
     const otherCharges = extracted.otherCharges ?? 0;
     if (extracted.invoiceTotalAmount == null) unread.push('invoice total');
 

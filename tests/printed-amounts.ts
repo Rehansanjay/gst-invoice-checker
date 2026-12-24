@@ -9,7 +9,8 @@
 import { validateInvoice } from '../lib/services/validationService';
 import { buildExtractedInvoice, extractedInvoiceSchema } from '../lib/services/extractedInvoice';
 import { invoiceDataSchema } from '../lib/schemas';
-import { ParsedInvoice } from '../types';
+import { formTotals, printedTotalToPrefill } from '../lib/services/formTotals';
+import { ParsedInvoice, VALID_GST_RATES } from '../types';
 
 let pass = 0, fail = 0;
 const ok = (name: string, cond: boolean, extra?: unknown) => {
@@ -66,6 +67,29 @@ const issues = async (invoice: ParsedInvoice) =>
     ok('a missing rate is worked out from the printed tax', read({}, { taxRate: null }).invoice.lineItems[0].taxRate === 18);
     ok('a missing rate with no tax to go on is unread, not assumed to be 18%',
         read({}, { taxRate: null, cgst: null, sgst: null }).unread.length === 1);
+
+    // A small line sits within 50 paise of several rates at once.
+    for (const taxable of [5, 8, 20, 25, 100]) {
+        for (const rate of VALID_GST_RATES) {
+            const tax = (taxable * rate) / 100;
+            const got = read({}, { quantity: 1, rate: taxable, taxableAmount: taxable, taxRate: null, cgst: tax / 2, sgst: tax / 2 })
+                .invoice.lineItems[0].taxRate;
+            ok(`₹${taxable} at ${rate}% is read as ${rate}%`, got === rate, got);
+        }
+    }
+
+    ok('a discount shown only in the summary is asked about, not flagged',
+        read({ taxableTotalAmount: 9000, totalTaxAmount: 1620, invoiceTotalAmount: 10620 }, { taxableAmount: null, cgst: null, sgst: null })
+            .unread.includes('taxable value of each line'));
+
+    // What InvoiceForm submits after an upload falls back to it.
+    const viaForm = (i: ParsedInvoice): ParsedInvoice =>
+        ({ ...i, ...formTotals(i.lineItems, i.otherCharges, printedTotalToPrefill(i)) });
+    const formWrong = await issues(viaForm(read({ invoiceTotalAmount: 12800 }).invoice));
+    ok('a wrong printed total is still caught through the form', formWrong.includes('invoice-total-mismatch'), formWrong);
+    const formRound = await issues(viaForm(read({ otherCharges: -25, invoiceTotalAmount: 11775 }).invoice));
+    ok('round-off survives the form', formRound.length === 0, formRound);
+    ok('a total that agrees with the lines is not pinned', printedTotalToPrefill(good.invoice) === null);
 
     console.log(`\n${pass} passed, ${fail} failed`);
     process.exit(fail === 0 ? 0 : 1);
