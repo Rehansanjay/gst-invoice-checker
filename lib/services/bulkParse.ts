@@ -36,6 +36,7 @@ const COLUMN_ALIASES: Record<string, string[]> = {
     placeOfSupply: ['place_of_supply', 'place of supply', 'pos', 'pos code', 'state code'],
     invoiceType: ['invoice_type', 'invoice type', 'document type', 'type'],
     reverseCharge: ['reverse_charge', 'reverse charge', 'rcm', 'is rcm'],
+    sezSupply: ['sez_supply', 'sez supply', 'sez', 'is sez'],
     description: ['line_description', 'description', 'item', 'item name', 'particulars', 'product'],
     hsnCode: ['hsn_code', 'hsn', 'hsn/sac', 'hsn code', 'sac'],
     quantity: ['quantity', 'qty'],
@@ -222,6 +223,7 @@ export function parseBulkCSV(text: string, maxInvoices: number): BulkParseOutput
                     invoiceType: parseInvoiceType(cell(row, cols.invoiceType)) ?? 'tax_invoice',
                     placeOfSupply: cell(row, cols.placeOfSupply).padStart(2, '0').slice(0, 2),
                     reverseCharge: parseBool(cell(row, cols.reverseCharge)),
+                    sezSupply: parseBool(cell(row, cols.sezSupply)),
                 },
             };
             grouped.set(invoiceNumber, entry);

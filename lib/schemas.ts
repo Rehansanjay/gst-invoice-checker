@@ -52,4 +52,5 @@ export const invoiceDataSchema = z.object({
         .optional(),
     placeOfSupply: z.string().max(2).optional().or(z.literal('')),
     reverseCharge: z.boolean().optional(),
+    sezSupply: z.boolean().optional(),
 });

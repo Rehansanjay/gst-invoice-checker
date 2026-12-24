@@ -39,6 +39,7 @@ export const extractedInvoiceSchema = z.object({
         .nullish(),
     placeOfSupply: z.string().nullish(),
     reverseCharge: z.boolean().nullish(),
+    sezSupply: z.boolean().nullish(),
     lineItems: z.array(extractedLineItemSchema).max(500).nullish(),
     taxableTotalAmount: amount,
     totalTaxAmount: amount,
@@ -96,10 +97,11 @@ export function buildExtractedInvoice(
 ): { invoice: ParsedInvoice; unread: string[] } {
     const unread: string[] = [];
     const reverseCharge = extracted.reverseCharge ?? false;
+    const sezSupply = extracted.sezSupply ?? false;
     const lineItems = (extracted.lineItems ?? []).map((item, i) => {
-        // The supplier collects nothing under reverse charge, so an absent tax
-        // amount there means zero, not "work it out".
-        const line = reverseCharge
+        // The supplier collects nothing under reverse charge, or on an SEZ supply
+        // made under LUT, so an absent tax amount there means zero, not "work it out".
+        const line = reverseCharge || (sezSupply && !extracted.totalTaxAmount)
             ? { ...item, cgst: item.cgst ?? 0, sgst: item.sgst ?? 0, igst: item.igst ?? 0 }
             : item;
         return buildLine(line, i, unread);
@@ -133,6 +135,7 @@ export function buildExtractedInvoice(
             invoiceType: extracted.invoiceType ?? undefined,
             placeOfSupply: extracted.placeOfSupply ?? '',
             reverseCharge,
+            sezSupply,
         },
         unread,
     };

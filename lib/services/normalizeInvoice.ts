@@ -24,6 +24,7 @@ export function normalizeInvoice(raw: ParsedInvoice): ParsedInvoice {
         invoiceType: raw.invoiceType,
         placeOfSupply: raw.placeOfSupply?.trim() || undefined,
         reverseCharge: raw.reverseCharge,
+        sezSupply: raw.sezSupply,
     };
 }
 
@@ -142,6 +143,7 @@ export function invoiceIdentity(invoice: ParsedInvoice): string {
         invoiceType: invoice.invoiceType,
         placeOfSupply: invoice.placeOfSupply,
         reverseCharge: invoice.reverseCharge,
+        sezSupply: invoice.sezSupply,
         lineItems: invoice.lineItems.map(li => ({
             hsnCode: li.hsnCode,
             quantity: li.quantity,

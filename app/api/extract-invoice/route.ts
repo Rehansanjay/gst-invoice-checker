@@ -30,6 +30,7 @@ const GEMINI_RESPONSE_SCHEMA = {
         },
         placeOfSupply: { type: 'string', description: '2-digit GST state code' },
         reverseCharge: { type: 'boolean' },
+        sezSupply: { type: 'boolean', description: 'true only if the invoice says it is a supply to or by an SEZ unit or developer' },
         lineItems: {
             type: 'array',
             items: {

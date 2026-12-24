@@ -9,7 +9,7 @@ import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import Link from 'next/link';
-import { ParsedInvoice, LineItem, VALID_GST_RATES, InvoiceType, INVOICE_TYPE_LABELS, STATE_CODE_NAMES, VALID_STATE_CODES } from '@/types';
+import { ParsedInvoice, LineItem, VALID_GST_RATES, SPECIAL_GST_RATES, InvoiceType, INVOICE_TYPE_LABELS, STATE_CODE_NAMES, VALID_STATE_CODES } from '@/types';
 import { SINGLE_CHECK_PRICE_RUPEES } from '@/lib/pricing';
 import { formTotals, printedTotalToPrefill } from '@/lib/services/formTotals';
 
@@ -137,6 +137,7 @@ export default function InvoiceForm({
         invoiceType: 'tax_invoice' as InvoiceType,
         placeOfSupply: '',
         reverseCharge: false,
+        sezSupply: false,
     });
 
     const [lineItems, setLineItems] = useState<LineItem[]>([
@@ -178,6 +179,7 @@ export default function InvoiceForm({
             invoiceType: initialData.invoiceType ?? prev.invoiceType,
             placeOfSupply: initialData.placeOfSupply || prev.placeOfSupply,
             reverseCharge: initialData.reverseCharge ?? prev.reverseCharge,
+            sezSupply: initialData.sezSupply ?? prev.sezSupply,
         }));
         setOtherCharges(initialData.otherCharges ? String(initialData.otherCharges) : '');
         setPrintedTotal(String(printedTotalToPrefill(initialData) ?? ''));
@@ -244,7 +246,7 @@ export default function InvoiceForm({
                 rate: 0,
                 taxableAmount: 0,
                 taxRate: 18,
-                taxType: isSameState ? 'CGST_SGST' : 'IGST',
+                taxType: isSameState && !formData.sezSupply ? 'CGST_SGST' : 'IGST',
                 cgst: 0,
                 sgst: 0,
                 igst: 0,
@@ -340,6 +342,7 @@ export default function InvoiceForm({
             invoiceType: formData.invoiceType,
             placeOfSupply: formData.placeOfSupply,
             reverseCharge: formData.reverseCharge,
+            sezSupply: formData.sezSupply,
         };
         try {
             await onSubmit(invoiceData);
@@ -533,6 +536,23 @@ export default function InvoiceForm({
 
                     {/* Reverse Charge */}
                     <div className="md:col-span-2">
+                        <div className="flex items-start gap-3 p-3 rounded-lg border-2 border-transparent bg-muted/40">
+                            <input
+                                type="checkbox"
+                                id="sezSupply"
+                                checked={formData.sezSupply}
+                                onChange={(e) => setFormData({ ...formData, sezSupply: e.target.checked })}
+                                className="mt-1 h-4 w-4"
+                            />
+                            <div>
+                                <label htmlFor="sezSupply" className="font-medium cursor-pointer text-sm">
+                                    Supply to or by an SEZ unit
+                                </label>
+                                <p className="text-xs text-muted-foreground mt-0.5">
+                                    These use IGST even when both sides are in the same state, so choose IGST on each line.
+                                </p>
+                            </div>
+                        </div>
                         <div className={`flex items-start gap-3 p-3 rounded-lg border-2 transition-colors ${formData.reverseCharge ? 'border-amber-400 bg-amber-50' : 'border-transparent bg-muted/40'}`}>
                             <input
                                 type="checkbox"
@@ -651,7 +671,7 @@ export default function InvoiceForm({
                                                     onChange={(e) => updateLineItem(index, 'taxRate', Number(e.target.value))}
                                                     className="w-full h-10 px-3 rounded-md border border-input bg-background mt-1 text-sm"
                                                 >
-                                                    {VALID_GST_RATES.map((rate) => (
+                                                    {[...VALID_GST_RATES, ...Object.keys(SPECIAL_GST_RATES).map(Number)].sort((a, b) => a - b).map((rate) => (
                                                         <option key={rate} value={rate}>{rate}%</option>
                                                     ))}
                                                 </select>

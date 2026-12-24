@@ -1,5 +1,13 @@
-import { ParsedInvoice, ValidationIssue, ValidationRule, VALID_GST_RATES, VALID_STATE_CODES, GST_2_START, GST_28_END } from '@/types';
+import { ParsedInvoice, ValidationIssue, ValidationRule, VALID_GST_RATES, SPECIAL_GST_RATES, VALID_STATE_CODES, GST_2_START, GST_28_END } from '@/types';
 import { gstinCheckChar } from '@/lib/gstin';
+
+/**
+ * Exports and SEZ supplies are zero-rated: under an LUT the invoice can state
+ * the item's rate and still correctly charge no tax (Section 16, IGST Act).
+ */
+const isUntaxedZeroRated = (invoice: ParsedInvoice) =>
+    (invoice.sezSupply === true || invoice.invoiceType === 'export_invoice')
+    && invoice.lineItems.every((l) => l.cgst + l.sgst + l.igst === 0);
 
 /**
  * Validation Rules Registry
@@ -195,7 +203,7 @@ export const taxTypeRule: ValidationRule = {
         // type is wrong would be a guess.
         if (!buyerState) return issues;
 
-        const isSameState = supplierState === buyerState;
+        const isSameState = invoice.sezSupply !== true && supplierState === buyerState;
 
         invoice.lineItems.forEach((item, index) => {
             if (isSameState && item.taxType === 'IGST') {
@@ -209,20 +217,22 @@ export const taxTypeRule: ValidationRule = {
                     location: `Line ${index + 1}: ${item.description}`,
                     found: 'IGST',
                     expected: 'CGST + SGST',
-                    howToFix: `Change to CGST ${item.taxRate / 2}% + SGST ${item.taxRate / 2}% (total ${item.taxRate}%)`,
+                    howToFix: `Change to CGST ${item.taxRate / 2}% + SGST ${item.taxRate / 2}% (total ${item.taxRate}%). If this is a supply to or by an SEZ unit, IGST is right: tick the SEZ box and check again.`,
                     impact: 'GSTR-1 filing will REJECT this invoice. Most common cause of payment holds on Amazon/Flipkart.',
                     gstLawContext: 'Under Section 7 of IGST Act, IGST applies only to inter-state supply. Intra-state supply must use CGST+SGST under Section 9 of CGST Act.',
                 });
             }
 
-            if (!isSameState && item.taxType === 'CGST_SGST') {
+            if (!isSameState && item.taxType === 'CGST_SGST' && !isUntaxedZeroRated(invoice)) {
                 issues.push({
                     id: `tax-type-wrong-cgst-line-${index + 1}`,
                     ruleId: 'RULE_TAX_TYPE',
                     severity: 'critical',
                     category: 'Tax Type',
                     title: `Wrong Tax Type — Line ${index + 1}`,
-                    description: `CGST+SGST used for interstate transaction (${supplierState} → ${buyerState})`,
+                    description: invoice.sezSupply
+                        ? 'CGST+SGST used on an SEZ supply, which is always inter-state'
+                        : `CGST+SGST used for interstate transaction (${supplierState} → ${buyerState})`,
                     location: `Line ${index + 1}: ${item.description}`,
                     found: 'CGST + SGST',
                     expected: 'IGST',
@@ -248,6 +258,28 @@ export const taxRateRule: ValidationRule = {
         const issues: ValidationIssue[] = [];
 
         invoice.lineItems.forEach((item, index) => {
+            const special = SPECIAL_GST_RATES[String(Math.round(item.taxRate * 1000) / 1000)];
+            if (special) {
+                if (special.hsn?.some((prefix) => item.hsnCode.startsWith(prefix))) return;
+                // 0.1% turns on what the buyer does with the goods, which no
+                // invoice shows, so it is a note. The rest belong to known items.
+                issues.push({
+                    id: `rate-special-line-${index + 1}`,
+                    ruleId: 'RULE_TAX_RATE',
+                    severity: special.hsn ? 'warning' : 'info',
+                    category: 'Tax Rate',
+                    title: `Special GST Rate — Line ${index + 1}`,
+                    description: `${item.taxRate}% applies only to ${special.use}`,
+                    location: `Line ${index + 1}: ${item.description}`,
+                    found: `${item.taxRate}%${item.hsnCode ? ` on HSN ${item.hsnCode}` : ''}`,
+                    expected: special.hsn ? `HSN/SAC starting ${special.hsn.join(', ')}` : 'A sale to a registered exporter',
+                    howToFix: `Keep this rate only if the supply is ${special.use}. Otherwise use the normal rate for this HSN code.`,
+                    impact: 'If the conditions for a special rate are not met, the full tax is due.',
+                    gstLawContext: 'Special rates are set by separate notifications, each with its own conditions.',
+                });
+                return;
+            }
+
             if (!(VALID_GST_RATES as readonly number[]).includes(item.taxRate)) {
                 issues.push({
                     id: `rate-invalid-line-${index + 1}`,
@@ -331,7 +363,7 @@ export const gstCalculationRule: ValidationRule = {
         // collects no tax, so taxable × rate deliberately does not equal the
         // amount charged. Asserting a calculation error here flagged every
         // correct RCM invoice. RULE_REVERSE_CHARGE owns that case.
-        if (invoice.reverseCharge === true) return issues;
+        if (invoice.reverseCharge === true || isUntaxedZeroRated(invoice)) return issues;
 
         invoice.lineItems.forEach((item, index) => {
             const expectedTax = (item.taxableAmount * item.taxRate) / 100;
@@ -738,7 +770,9 @@ export const placeOfSupplyRule: ValidationRule = {
         // Cross-check: if PoS == supplier state → should be intrastate (CGST+SGST)
         // if PoS != supplier state → should be interstate (IGST)
         const supplierState = invoice.supplierGSTIN.substring(0, 2);
-        const isIntrastate = invoice.placeOfSupply === supplierState;
+        // Section 7(5)(b) and the proviso to Section 8, IGST Act: a supply to or
+        // by an SEZ unit is inter-state whatever the two states are.
+        const isIntrastate = invoice.sezSupply !== true && invoice.placeOfSupply === supplierState;
 
         invoice.lineItems.forEach((item, index) => {
             if (isIntrastate && item.taxType === 'IGST') {
@@ -752,19 +786,21 @@ export const placeOfSupplyRule: ValidationRule = {
                     location: `Line ${index + 1}: ${item.description}`,
                     found: 'IGST',
                     expected: 'CGST + SGST (intrastate supply)',
-                    howToFix: 'Change tax type to CGST + SGST. IGST is only for interstate supplies.',
+                    howToFix: 'Change tax type to CGST + SGST. If this is a supply to or by an SEZ unit, IGST is right: tick the SEZ box and check again.',
                     impact: 'GSTR-1 will reject. Buyer cannot claim ITC correctly.',
                     gstLawContext: 'Section 8 of IGST Act: supply is intrastate if PoS and supplier location are in the same state.',
                 });
             }
-            if (!isIntrastate && item.taxType === 'CGST_SGST') {
+            if (!isIntrastate && item.taxType === 'CGST_SGST' && !isUntaxedZeroRated(invoice)) {
                 issues.push({
                     id: `pos-cgst-conflict-line-${index + 1}`,
                     ruleId: 'RULE_PLACE_OF_SUPPLY',
                     severity: 'critical',
                     category: 'Place of Supply',
                     title: `PoS Conflict: CGST+SGST on Interstate Supply — Line ${index + 1}`,
-                    description: `Place of Supply (${invoice.placeOfSupply}) differs from Supplier state (${supplierState}), but CGST+SGST is charged`,
+                    description: invoice.sezSupply
+                        ? 'A supply to or by an SEZ unit is always inter-state, but CGST+SGST is charged'
+                        : `Place of Supply (${invoice.placeOfSupply}) differs from Supplier state (${supplierState}), but CGST+SGST is charged`,
                     location: `Line ${index + 1}: ${item.description}`,
                     found: 'CGST + SGST',
                     expected: 'IGST (interstate supply)',

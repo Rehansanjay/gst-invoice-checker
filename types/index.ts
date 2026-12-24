@@ -22,6 +22,8 @@ export interface ParsedInvoice {
   invoiceType?: InvoiceType;
   placeOfSupply?: string;   // 2-digit state code e.g. "27"
   reverseCharge?: boolean;
+  /** Supply to or by an SEZ unit or developer: always inter-state, even within one state. */
+  sezSupply?: boolean;
 }
 
 export const INVOICE_TYPE_LABELS: Record<InvoiceType, string> = {
@@ -261,6 +263,23 @@ export interface BulkCheckResult {
 }
 
 export const VALID_GST_RATES = [0, 0.25, 3, 5, 12, 18, 28, 40] as const;
+
+/**
+ * Rates that exist only for particular supplies. `hsn` lists the HSN/SAC
+ * prefixes they belong to; null means the rate depends on the buyer, not the item.
+ */
+export const SPECIAL_GST_RATES: Record<string, { use: string; hsn: string[] | null }> = {
+  // Notifications 40/2017-CT(Rate) and 41/2017-IT(Rate)
+  '0.1': { use: 'goods sold to a registered exporter', hsn: null },
+  // Notification 11/2017-CT(Rate) as amended by 3/2019, after the one-third land deduction
+  '1': { use: 'affordable homes', hsn: ['9954'] },
+  // Diamonds, diamond job work, and affordable homes before the land deduction
+  '1.5': { use: 'diamonds, diamond job work and affordable homes', hsn: ['71', '9988', '9954'] },
+  // Notification 2/2022-CT(Rate), without input tax credit
+  '6': { use: 'bricks and roofing tiles sold without input tax credit', hsn: ['6815', '6901', '6904', '6905'] },
+  // Other homes before the land deduction
+  '7.5': { use: 'residential construction', hsn: ['9954'] },
+};
 
 /** GST 2.0: 40% begins, 12% and 28% go for almost everything (56th GST Council). */
 export const GST_2_START = '2025-09-22';
