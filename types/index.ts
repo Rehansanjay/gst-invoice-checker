@@ -16,6 +16,8 @@ export interface ParsedInvoice {
   taxableTotalAmount: number;
   totalTaxAmount: number;
   invoiceTotalAmount: number;
+  /** Cess, TCS, freight and round-off printed below the GST: part of the total, not of the tax. May be negative. */
+  otherCharges?: number;
   // New compliance fields
   invoiceType?: InvoiceType;
   placeOfSupply?: string;   // 2-digit state code e.g. "27"
@@ -258,7 +260,12 @@ export interface BulkCheckResult {
   limit: number;
 }
 
-export const VALID_GST_RATES = [0, 0.25, 3, 5, 12, 18, 28] as const;
+export const VALID_GST_RATES = [0, 0.25, 3, 5, 12, 18, 28, 40] as const;
+
+/** GST 2.0: 40% begins, 12% and 28% go for almost everything (56th GST Council). */
+export const GST_2_START = '2025-09-22';
+/** 28% survived for tobacco products until this date (Notification 19/2025-CT(Rate)). */
+export const GST_28_END = '2026-02-01';
 export const VALID_STATE_CODES = [
   '01', '02', '03', '04', '05', '06', '07', '08', '09', '10',
   '11', '12', '13', '14', '15', '16', '17', '18', '19', '20',

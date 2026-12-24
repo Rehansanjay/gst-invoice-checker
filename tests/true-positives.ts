@@ -90,7 +90,7 @@ const cases: { name: string; mustCatch: string; invoice: ParsedInvoice }[] = [
     {
         name: 'Invoice dated in the future',
         mustCatch: 'Date',
-        invoice: inv({ invoiceNumber: 'B-10', invoiceDate: '2027-12-31' }),
+        invoice: inv({ invoiceNumber: 'B-10', invoiceDate: `${new Date().getUTCFullYear() + 1}-12-31` }),
     },
     {
         name: 'Place of supply missing',

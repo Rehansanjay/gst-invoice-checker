@@ -10,6 +10,9 @@ const SUP = '27AAPFU0939F1ZV'; // Maharashtra
 const BUY_MH = '27AACCM1234C1Z2'; // Maharashtra
 const BUY_KA = '29AACCM1234C1ZY'; // Karnataka
 
+// Relative to today: a fixed date turns this suite red once it ages past a limit.
+const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+
 const line = (o: Partial<LineItem>): LineItem => ({
     lineNumber: 1, description: 'Goods', hsnCode: '7307', quantity: 1, rate: 1000,
     taxableAmount: 1000, taxRate: 18, taxType: 'CGST_SGST', cgst: 90, sgst: 90, igst: 0,
@@ -17,7 +20,7 @@ const line = (o: Partial<LineItem>): LineItem => ({
 });
 
 const inv = (o: Partial<ParsedInvoice>): ParsedInvoice => ({
-    invoiceNumber: 'INV-1', invoiceDate: '2026-08-01', supplierGSTIN: SUP, buyerGSTIN: BUY_MH,
+    invoiceNumber: 'INV-1', invoiceDate: daysAgo(30), supplierGSTIN: SUP, buyerGSTIN: BUY_MH,
     lineItems: [line({})], taxableTotalAmount: 1000, totalTaxAmount: 180, invoiceTotalAmount: 1180,
     invoiceType: 'tax_invoice', placeOfSupply: '27', reverseCharge: false, ...o,
 });
@@ -39,15 +42,15 @@ const cases: { name: string; invoice: ParsedInvoice }[] = [
         invoice: inv({ invoiceNumber: 'A-3', buyerGSTIN: '' }),
     },
     {
-        name: 'Multi-rate intra-state (5% + 12% + 18%)',
+        name: 'Multi-rate intra-state (5% + 18% + 40%)',
         invoice: inv({
             invoiceNumber: 'A-4',
             lineItems: [
                 line({ lineNumber: 1, quantity: 1, rate: 1000, taxableAmount: 1000, taxRate: 5, cgst: 25, sgst: 25, totalAmount: 1050 }),
-                line({ lineNumber: 2, quantity: 2, rate: 1000, taxableAmount: 2000, taxRate: 12, cgst: 120, sgst: 120, totalAmount: 2240, hsnCode: '7318' }),
+                line({ lineNumber: 2, quantity: 2, rate: 1000, taxableAmount: 2000, taxRate: 40, cgst: 400, sgst: 400, totalAmount: 2800, hsnCode: '2202' }),
                 line({ lineNumber: 3, quantity: 3, rate: 1000, taxableAmount: 3000, taxRate: 18, cgst: 270, sgst: 270, totalAmount: 3540, hsnCode: '8481' }),
             ],
-            taxableTotalAmount: 6000, totalTaxAmount: 830, invoiceTotalAmount: 6830,
+            taxableTotalAmount: 6000, totalTaxAmount: 1390, invoiceTotalAmount: 7390,
         }),
     },
     {
@@ -126,11 +129,11 @@ const cases: { name: string; invoice: ParsedInvoice }[] = [
         }),
     },
     {
-        name: '28% luxury rate, inter-state',
+        name: '40% luxury rate, inter-state',
         invoice: inv({
             invoiceNumber: 'A-12', buyerGSTIN: BUY_KA, placeOfSupply: '29',
-            lineItems: [line({ taxType: 'IGST', taxRate: 28, cgst: 0, sgst: 0, igst: 280, totalAmount: 1280, hsnCode: '8703' })],
-            taxableTotalAmount: 1000, totalTaxAmount: 280, invoiceTotalAmount: 1280,
+            lineItems: [line({ taxType: 'IGST', taxRate: 40, cgst: 0, sgst: 0, igst: 400, totalAmount: 1400, hsnCode: '8703' })],
+            taxableTotalAmount: 1000, totalTaxAmount: 400, invoiceTotalAmount: 1400,
         }),
     },
     {
@@ -154,8 +157,8 @@ const cases: { name: string; invoice: ParsedInvoice }[] = [
         }),
     },
     {
-        name: 'Invoice dated 8 months ago (within the year)',
-        invoice: inv({ invoiceNumber: 'A-14', invoiceDate: '2025-12-15' }),
+        name: 'Invoice dated 8 months ago, credit still claimable',
+        invoice: inv({ invoiceNumber: 'A-14', invoiceDate: daysAgo(240) }),
     },
     {
         name: 'Invoice number with a slash',

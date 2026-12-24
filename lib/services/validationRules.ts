@@ -1,4 +1,4 @@
-import { ParsedInvoice, ValidationIssue, ValidationRule, VALID_GST_RATES, VALID_STATE_CODES } from '@/types';
+import { ParsedInvoice, ValidationIssue, ValidationRule, VALID_GST_RATES, VALID_STATE_CODES, GST_2_START, GST_28_END } from '@/types';
 import { gstinCheckChar } from '@/lib/gstin';
 
 /**
@@ -258,10 +258,57 @@ export const taxRateRule: ValidationRule = {
                     description: `${item.taxRate}% is not a valid GST slab rate`,
                     location: `Line ${index + 1}: ${item.description}`,
                     found: `${item.taxRate}%`,
-                    expected: 'One of: 0%, 0.25%, 3%, 5%, 12%, 18%, 28%',
-                    howToFix: 'Use correct GST rate for this HSN code. Most goods: 18%, food: 5%, luxury: 28%',
+                    expected: `One of: ${VALID_GST_RATES.map(r => `${r}%`).join(', ')}`,
+                    howToFix: 'Use the GST rate notified for this HSN code. Since 22 September 2025 most goods and services are at 5% or 18%, and luxury and sin goods at 40%.',
                     impact: 'Invalid rate will cause GSTR-1 filing errors and ITC mismatch',
-                    gstLawContext: 'GST rates are fixed by GST Council under Notification 1/2017-CT(Rate). Only 7 rate slabs exist.',
+                    gstLawContext: 'GST rates are notified on the recommendation of the GST Council: Notification 1/2017-CT(Rate) up to 21 September 2025, and 9/2025-CT(Rate) from 22 September 2025.',
+                });
+                return;
+            }
+
+            // Which rates exist depends on the invoice date. ISO dates compare
+            // correctly as strings; without one there is nothing to judge.
+            const date = invoice.invoiceDate;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+
+            if (item.taxRate === 40 && date < GST_2_START) {
+                issues.push({
+                    id: `rate-not-yet-line-${index + 1}`,
+                    ruleId: 'RULE_TAX_RATE',
+                    severity: 'critical',
+                    category: 'Tax Rate',
+                    title: `40% Rate Before It Existed — Line ${index + 1}`,
+                    description: `The 40% rate starts on 22 September 2025, and this invoice is dated ${date}`,
+                    location: `Line ${index + 1}: ${item.description}`,
+                    found: '40%',
+                    expected: 'The rate in force on the invoice date',
+                    howToFix: 'Check the invoice date, or use the rate that applied before 22 September 2025 (usually 28% plus cess).',
+                    impact: 'A rate that was not in force on the invoice date will not match the return.',
+                    gstLawContext: 'The 40% rate was introduced from 22 September 2025 following the 56th GST Council meeting.',
+                });
+            }
+
+            // A warning, not an error: a few supplies stayed at 12% (such as
+            // some bricks), and Section 14 can keep the old rate for a supply
+            // made before the change but invoiced after it.
+            const retired =
+                (item.taxRate === 12 && date >= GST_2_START) ||
+                (item.taxRate === 28 && date >= GST_28_END) ||
+                (item.taxRate === 28 && date >= GST_2_START && !item.hsnCode.startsWith('24') && !item.hsnCode.startsWith('2106'));
+            if (retired) {
+                issues.push({
+                    id: `rate-retired-line-${index + 1}`,
+                    ruleId: 'RULE_TAX_RATE',
+                    severity: 'warning',
+                    category: 'Tax Rate',
+                    title: `Old GST Rate — Line ${index + 1}`,
+                    description: `${item.taxRate}% was withdrawn for almost all supplies from 22 September 2025, and this invoice is dated ${date}`,
+                    location: `Line ${index + 1}: ${item.description}`,
+                    found: `${item.taxRate}%`,
+                    expected: item.taxRate === 12 ? 'Usually 5%, sometimes 18% or nil' : 'Usually 18%, or 40% for luxury and sin goods',
+                    howToFix: 'Look up the current rate for this HSN code. Keep the old rate only if the item is one of the few exceptions, or the supply was made before the change.',
+                    impact: 'Tax charged at a withdrawn rate is usually too high. The buyer can be refused the excess credit.',
+                    gstLawContext: 'Rates were revised from 22 September 2025 by Notification 9/2025-CT(Rate). Section 14 of the CGST Act decides the rate when a supply straddles the change.',
                 });
             }
         });
@@ -304,7 +351,7 @@ export const gstCalculationRule: ValidationRule = {
                     found: `₹${actualTax.toFixed(2)}`,
                     difference,
                     howToFix: `Correct tax to ₹${expectedTax.toFixed(2)}. Formula: Taxable Amount (₹${item.taxableAmount}) × Rate (${item.taxRate}%) = ₹${expectedTax.toFixed(2)}`,
-                    impact: 'Wrong tax amount = excess or short collection. Triggers scrutiny under Section 73/74.',
+                    impact: 'Wrong tax amount = excess or short collection. Can lead to a demand under Section 73/74, or 74A from FY 2024-25.',
                     gstLawContext: 'Section 15 defines how tax is computed on value of supply. Any miscalculation is a compliance violation.',
                 });
             }
@@ -374,7 +421,7 @@ export const hsnCodeRule: ValidationRule = {
                     found: 'Not provided',
                     howToFix: 'Look up HSN code for this product at cbic-gst.gov.in',
                     impact: 'GSTR-1 requires HSN. Without it, return filing will fail.',
-                    gstLawContext: 'Notification 78/2020-CT mandates 4-digit HSN for turnover > ₹5 Cr, 6-digit for > ₹5 Cr from April 2021.',
+                    gstLawContext: 'Notification 78/2020-CT, from April 2021: at least 4 digits up to ₹5 Cr turnover, at least 6 digits above ₹5 Cr.',
                 });
             } else {
                 const hsnPattern = /^[0-9]{4,8}$/;
@@ -492,7 +539,10 @@ export const invoiceDateRule: ValidationRule = {
         }
 
         const date = new Date(invoice.invoiceDate);
-        const today = new Date();
+        // Today in India. The server runs in UTC, so between midnight and 5:30
+        // AM IST its date is still yesterday, and an invoice dated today was
+        // reported as a critical "Future Date".
+        const todayIST = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
         if (isNaN(date.getTime())) {
             return [{
@@ -506,11 +556,11 @@ export const invoiceDateRule: ValidationRule = {
                 expected: 'Valid date (YYYY-MM-DD)',
                 howToFix: 'Enter date in correct format',
                 impact: 'Portal will reject invalid dates.',
-                gstLawContext: 'dates must follow portal-accepted format.',
+                gstLawContext: 'Dates must follow portal-accepted format.',
             }];
         }
 
-        if (date > today) {
+        if (date.toISOString().slice(0, 10) > todayIST) {
             return [{
                 id: 'date-future',
                 ruleId: 'RULE_INVOICE_DATE',
@@ -526,21 +576,26 @@ export const invoiceDateRule: ValidationRule = {
             }];
         }
 
-        const oneYearAgo = new Date();
-        oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
-        if (date < oneYearAgo) {
+        // Section 16(4): credit lapses on 30 November after the financial year
+        // (April to March) the invoice belongs to, or when the annual return is
+        // filed if that is sooner. This used to be "older than 365 days", which
+        // warned on credit that was still claimable for months and stayed silent
+        // on a March invoice whose credit had already lapsed.
+        const fyEndYear = date.getUTCMonth() >= 3 ? date.getUTCFullYear() + 1 : date.getUTCFullYear();
+        const itcDeadline = `${fyEndYear}-11-30`;
+        if (todayIST > itcDeadline) {
             return [{
                 id: 'date-too-old',
                 ruleId: 'RULE_INVOICE_DATE',
                 severity: 'warning',
                 category: 'Invoice Date',
-                title: 'Invoice Date Over 1 Year Old',
-                description: `Invoice dated ${invoice.invoiceDate} is more than 1 year old`,
+                title: 'ITC Time Limit Has Passed',
+                description: `Input tax credit on an invoice dated ${invoice.invoiceDate} (FY ${fyEndYear - 1}-${String(fyEndYear).slice(2)}) could be claimed until 30 November ${fyEndYear}`,
                 found: invoice.invoiceDate,
-                expected: 'Within last 365 days',
-                howToFix: 'Verify date. Old invoices cannot claim ITC after time limit.',
-                impact: 'ITC on invoices older than 1 year cannot be claimed under Section 16(4).',
-                gstLawContext: 'Section 16(4) — ITC must be claimed before September of next FY or annual return, whichever is earlier.',
+                expected: `Claimed by 30 November ${fyEndYear}`,
+                howToFix: 'Check the date. If it is right and the credit was not already claimed, the buyer can no longer claim it.',
+                impact: 'The buyer loses the input tax credit on this invoice.',
+                gstLawContext: 'Section 16(4) of the CGST Act: 30 November following the end of the financial year, or the date the annual return is filed, whichever is earlier.',
             }];
         }
 
@@ -585,13 +640,40 @@ export const invoiceTotalRule: ValidationRule = {
     name: 'Invoice Total Calculation',
     category: 'Totals',
     severityWeight: 9,
-    gstLawRef: 'Rule 46(n) of CGST Rules — Total Invoice Value',
+    gstLawRef: 'Rule 46 of CGST Rules — Total Value of Supply',
     execute: (invoice) => {
-        const expectedTotal = invoice.taxableTotalAmount + invoice.totalTaxAmount;
+        const issues: ValidationIssue[] = [];
+
+        // The stated tax total against the lines it claims to add up. Silent
+        // when a line is itself wrong (RULE_GST_CALCULATION reports that) and
+        // under reverse charge, where the supplier collects nothing.
+        const lineTax = invoice.lineItems.reduce((s, l) => s + l.cgst + l.sgst + l.igst, 0);
+        const aLineIsWrong = invoice.lineItems.some((l) =>
+            Math.abs((l.taxableAmount * l.taxRate) / 100 - (l.cgst + l.sgst + l.igst)) > 1);
+        const taxDifference = Math.abs(lineTax - invoice.totalTaxAmount);
+        if (invoice.reverseCharge !== true && !aLineIsWrong && taxDifference > 1) {
+            issues.push({
+                id: 'tax-total-mismatch',
+                ruleId: 'RULE_INVOICE_TOTAL',
+                severity: 'critical',
+                category: 'Totals',
+                title: 'Tax Total Does Not Match the Lines',
+                description: `GST on the lines comes to ₹${lineTax.toFixed(2)}, but the invoice states ₹${invoice.totalTaxAmount.toFixed(2)}`,
+                expected: `₹${lineTax.toFixed(2)}`,
+                found: `₹${invoice.totalTaxAmount.toFixed(2)}`,
+                difference: taxDifference,
+                howToFix: `Correct the total GST to ₹${lineTax.toFixed(2)}, or correct the rate or amount on the line that is off`,
+                impact: 'The buyer pays the wrong tax, and the credit will not match GSTR-2B.',
+                gstLawContext: 'Rule 46 of the CGST Rules requires the amount of tax charged on taxable goods or services.',
+            });
+        }
+
+        const otherCharges = invoice.otherCharges ?? 0;
+        const expectedTotal = invoice.taxableTotalAmount + invoice.totalTaxAmount + otherCharges;
         const difference = Math.abs(expectedTotal - invoice.invoiceTotalAmount);
 
         if (difference > 1) {
-            return [{
+            issues.push({
                 id: 'invoice-total-mismatch',
                 ruleId: 'RULE_INVOICE_TOTAL',
                 severity: 'critical',
@@ -601,12 +683,12 @@ export const invoiceTotalRule: ValidationRule = {
                 expected: `₹${expectedTotal.toFixed(2)}`,
                 found: `₹${invoice.invoiceTotalAmount.toFixed(2)}`,
                 difference,
-                howToFix: `Total = Taxable (₹${invoice.taxableTotalAmount}) + Tax (₹${invoice.totalTaxAmount}) = ₹${expectedTotal.toFixed(2)}`,
+                howToFix: `Total = Taxable (₹${invoice.taxableTotalAmount}) + Tax (₹${invoice.totalTaxAmount})${otherCharges ? ` + Other charges (₹${otherCharges})` : ''} = ₹${expectedTotal.toFixed(2)}`,
                 impact: 'Wrong total means wrong payment amount. Will be flagged.',
-                gstLawContext: 'Rule 46(n) mandates total value of supply = taxable value + tax amount.',
-            }];
+                gstLawContext: 'Rule 46 of the CGST Rules requires the total value of supply, the taxable value and the tax amount to be shown.',
+            });
         }
-        return [];
+        return issues;
     },
 };
 
@@ -648,7 +730,7 @@ export const placeOfSupplyRule: ValidationRule = {
                 expected: '2-digit state code',
                 howToFix: 'Add Place of Supply. Usually it is the buyer\'s state code.',
                 impact: 'Tax type (CGST/SGST vs IGST) is legally determined by PoS, not the buyer GSTIN.',
-                gstLawContext: 'Section 10 of IGST Act determines PoS for goods; Section 12 for services. PoS must appear on invoice under Rule 46(n).',
+                gstLawContext: 'Section 10 of IGST Act determines PoS for goods; Section 12 for services. PoS must appear on the invoice for inter-state supplies under Rule 46(n).',
             });
             return issues;
         }
@@ -785,7 +867,7 @@ export const reverseChargeRule: ValidationRule = {
                     found: `Supplier charging ₹${totalTax.toFixed(2)} GST`,
                     expected: '₹0.00 GST (buyer pays directly)',
                     howToFix: 'For RCM supplies, set all tax amounts to ₹0. The buyer will self-assess and pay GST.',
-                    impact: 'Double taxation risk. Buyer will cannot claim ITC on supplier-charged tax in RCM.',
+                    impact: 'Double taxation risk. The buyer cannot claim ITC on supplier-charged tax in RCM.',
                     gstLawContext: 'Under Section 9(3) of CGST Act, for notified RCM supplies, tax liability shifts to recipient. Supplier must not charge GST.',
                 });
             } else {
@@ -797,9 +879,9 @@ export const reverseChargeRule: ValidationRule = {
                     category: 'Reverse Charge',
                     title: 'Reverse Charge Applicable',
                     description: 'This invoice is under Reverse Charge Mechanism. The buyer is liable to pay GST directly to the government.',
-                    howToFix: 'No action needed. Ensure buyer files GSTR-2 and pays RCM tax.',
+                    howToFix: 'No action needed. The buyer reports and pays this tax in GSTR-3B.',
                     impact: 'Buyer must pay RCM GST and can then claim ITC in the same return period.',
-                    gstLawContext: 'Section 9(3) of CGST Act. Buyer files in GSTR-2 and claims ITC subject to conditions in Section 16.',
+                    gstLawContext: 'Section 9(3) of CGST Act. The buyer pays through GSTR-3B and claims ITC subject to conditions in Section 16.',
                 });
             }
         }
