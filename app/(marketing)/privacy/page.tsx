@@ -76,9 +76,9 @@ export default function PrivacyPage() {
                 <h2>3. Data Retention</h2>
                 <ul>
                     <li>
-                        <strong>Free checks:</strong> Processed entirely in memory. The invoice you
-                        enter is not written to our database and nothing from that check is retained
-                        once the result is returned to your browser.
+                        <strong>Free checks:</strong> The invoice details you enter, the result and
+                        your IP address are stored for 7 days and then deleted automatically. A bulk
+                        check is stored for 90 days.
                     </li>
                     <li>
                         <strong>Paid checks (without an account):</strong> The invoice details you
@@ -90,8 +90,9 @@ export default function PrivacyPage() {
                     </li>
                     <li>
                         <strong>Registered users:</strong> Validation results are stored in your
-                        dashboard history for as long as your account is active. You can delete
-                        individual checks or your entire account at any time from Settings.
+                        dashboard history for 90 days. To have a check or your whole account deleted
+                        sooner, email{' '}
+                        <a href="mailto:privacy@invoicecheck.in">privacy@invoicecheck.in</a>.
                     </li>
                     <li>
                         <strong>Payment records:</strong> Required by law to be retained for 7 years
@@ -109,6 +110,10 @@ export default function PrivacyPage() {
                     <li><strong>Razorpay</strong> — payment processing (RBI-regulated)</li>
                     <li><strong>Resend / Nodemailer</strong> — transactional email delivery</li>
                     <li><strong>Vercel</strong> — application hosting</li>
+                    <li>
+                        <strong>Google (Gemini API)</strong> — reads the photo or PDF when you upload an
+                        invoice. We do not keep the file.
+                    </li>
                 </ul>
                 <p>
                     We may disclose data if required by Indian law (e.g., a valid court order or

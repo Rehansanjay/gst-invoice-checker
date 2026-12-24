@@ -58,7 +58,7 @@ const FAQS: QA[] = [
     },
     {
         q: 'Is my invoice data safe?',
-        a: 'A free check is processed in memory and never written to our database — nothing from it is kept. A paid check is different: the invoice details are stored so you can re-open, download and email that report later, and so it appears in your dashboard history if you have an account. Data is encrypted in transit and at rest. We do not sell it and do not use it to train AI models. You can ask us to delete a stored check at any time by emailing privacy@invoicecheck.in.',
+        a: 'For a free check we store the invoice details you enter and your IP address for 7 days, then delete them automatically. A free bulk check, and the history in an account, is kept for 90 days. If you pay for a report we keep it so you can re-open, download and email it later. If you upload a photo or PDF, it is sent to Google Gemini to be read, and we do not keep the file. Data is encrypted in transit and at rest. We do not sell it and do not use it to train AI models. You can ask us to delete a stored check at any time by emailing privacy@invoicecheck.in.',
     },
     {
         q: 'Do I need an account?',

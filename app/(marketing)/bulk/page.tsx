@@ -79,8 +79,8 @@ export default function BulkPage() {
                         is what lets invoice-level totals and rounding be checked at all.
                     </p>
                     <p className="mb-6" style={{ color: 'var(--warm-charcoal-soft)' }}>
-                        Up to 100 invoices per upload, and the file stays under 2MB. Nothing is
-                        written to a database — a free batch is processed in memory and discarded.
+                        Up to 100 invoices per upload, and the file stays under 2MB. We store
+                        the results and your IP address for 90 days, then delete them automatically.
                     </p>
 
                     <h2 className="text-2xl font-bold mb-4 font-heading" style={{ color: 'var(--warm-charcoal)' }}>

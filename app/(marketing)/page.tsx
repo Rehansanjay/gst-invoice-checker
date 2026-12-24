@@ -40,7 +40,7 @@ import SectionHeading from '@/components/SectionHeading';
 const HOMEPAGE_FAQS: { q: string; a: string }[] = [
   {
     q: 'Is my invoice data secure?',
-    a: 'Free checks are processed in memory and never written to our database — nothing about that invoice is kept. The e-invoice QR check runs entirely in your browser. The GSTIN check sends only the GSTIN itself, to look up its live status in GST records. If you pay for a full report, we do store the invoice details, because that is what lets you re-open, download and email the report afterwards. We never sell your data or use it to train AI models, and you can ask us to delete a stored check at any time.',
+    a: 'For a free check we store the invoice details and your IP address for 7 days, then delete them automatically. If you upload a photo or PDF, it is sent to Google Gemini to be read, and we do not keep the file. The e-invoice QR check runs entirely in your browser. The GSTIN check sends only the GSTIN itself, to look up its live status in GST records. If you pay for a full report, we keep the invoice details, because that is what lets you re-open, download and email the report afterwards. We never sell your data or use it to train AI models, and you can ask us to delete a stored check at any time.',
   },
   {
     q: 'Does this replace my CA?',

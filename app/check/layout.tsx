@@ -135,9 +135,10 @@ export default function CheckLayout({ children }: { children: React.ReactNode })
                             What happens to your data
                         </h2>
                         <p className="mb-10" style={{ color: 'var(--warm-charcoal-soft)' }}>
-                            A free check is processed in memory and never written to our database —
-                            nothing from it is kept. A paid report is stored, because that is what lets
-                            you re-open, download and email it afterwards. Nothing is sold, nothing
+                            For a free check we store the invoice details and your IP address for 7
+                            days, then delete them automatically. A paid report is kept, because that is
+                            what lets you re-open, download and email it afterwards. A photo or PDF you
+                            upload is sent to Google Gemini to be read, and we do not keep the file. Nothing is sold, nothing
                             trains a model, and a stored check can be deleted on request.
                         </p>
 

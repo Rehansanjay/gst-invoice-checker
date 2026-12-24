@@ -66,7 +66,8 @@ export async function POST(request: NextRequest) {
 
         await supabaseAdmin
             .from('checks')
-            .update({ payment_status: 'success', razorpay_payment_id: razorpayPaymentId })
+            // Paid for, so the 90-day expiry of a free batch no longer applies.
+            .update({ payment_status: 'success', razorpay_payment_id: razorpayPaymentId, auto_delete_at: null })
             .eq('id', checkId);
 
         return NextResponse.json({ success: true, result: checkRecord.validation_result });
