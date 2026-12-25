@@ -225,7 +225,10 @@ export default function CheckTool({ variant = 'page', showSampleButton = false }
                 ].filter(Boolean).length + (extracted.lineItems.length > 0 ? 1 : 0);
 
                 setExtractedData(extracted);
-                if (filledCount > 0) {
+                const unread: string[] = Array.isArray(data.unread) ? data.unread : [];
+                if (filledCount > 0 && unread.length > 0) {
+                    toast.info(`Could not read: ${unread.join(', ')}. Please fill that in and check the rest.`);
+                } else if (filledCount > 0) {
                     toast.info(`Read ${filledCount} field${filledCount > 1 ? 's' : ''} — please check and fill in the rest.`);
                 } else {
                     toast.info('Could not read the document clearly. Please fill manually.');

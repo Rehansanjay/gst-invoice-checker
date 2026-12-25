@@ -17,12 +17,14 @@ export function normalizeInvoice(raw: ParsedInvoice): ParsedInvoice {
         taxableTotalAmount: roundMoney(raw.taxableTotalAmount),
         totalTaxAmount: roundMoney(raw.totalTaxAmount),
         invoiceTotalAmount: roundMoney(raw.invoiceTotalAmount),
+        otherCharges: raw.otherCharges ? roundMoney(raw.otherCharges) : undefined,
         // Compliance fields must survive normalization — this function rebuilds
         // the invoice field-by-field, so anything omitted here is dropped before
         // the rules run, regardless of what the request schema accepted.
         invoiceType: raw.invoiceType,
         placeOfSupply: raw.placeOfSupply?.trim() || undefined,
         reverseCharge: raw.reverseCharge,
+        sezSupply: raw.sezSupply,
     };
 }
 
@@ -132,8 +134,8 @@ export function isSameState(gstin1: string, gstin2: string): boolean {
  *
  * Names stay out on purpose: no rule reads them.
  */
-export function generateInvoiceHash(invoice: ParsedInvoice): string {
-    const key = JSON.stringify({
+export function invoiceIdentity(invoice: ParsedInvoice): string {
+    return JSON.stringify({
         invoiceNumber: invoice.invoiceNumber,
         invoiceDate: invoice.invoiceDate,
         supplierGSTIN: invoice.supplierGSTIN,
@@ -141,6 +143,7 @@ export function generateInvoiceHash(invoice: ParsedInvoice): string {
         invoiceType: invoice.invoiceType,
         placeOfSupply: invoice.placeOfSupply,
         reverseCharge: invoice.reverseCharge,
+        sezSupply: invoice.sezSupply,
         lineItems: invoice.lineItems.map(li => ({
             hsnCode: li.hsnCode,
             quantity: li.quantity,
@@ -155,7 +158,16 @@ export function generateInvoiceHash(invoice: ParsedInvoice): string {
         taxableTotalAmount: invoice.taxableTotalAmount,
         totalTaxAmount: invoice.totalTaxAmount,
         invoiceTotalAmount: invoice.invoiceTotalAmount,
+        otherCharges: invoice.otherCharges,
     });
+}
+
+/**
+ * Short label for an invoice, stored on the check row. 32 bits, so two invoices
+ * can share one: never use it to look a verdict up. That is invoiceIdentity's job.
+ */
+export function generateInvoiceHash(invoice: ParsedInvoice): string {
+    const key = invoiceIdentity(invoice);
 
     // Simple hash for browser+server compatibility
     let hash = 0;
