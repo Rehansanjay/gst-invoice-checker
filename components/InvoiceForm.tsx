@@ -9,8 +9,9 @@ import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import Link from 'next/link';
-import { ParsedInvoice, LineItem, VALID_GST_RATES, InvoiceType, INVOICE_TYPE_LABELS, STATE_CODE_NAMES, VALID_STATE_CODES } from '@/types';
+import { ParsedInvoice, LineItem, VALID_GST_RATES, SPECIAL_GST_RATES, InvoiceType, INVOICE_TYPE_LABELS, STATE_CODE_NAMES, VALID_STATE_CODES } from '@/types';
 import { SINGLE_CHECK_PRICE_RUPEES } from '@/lib/pricing';
+import { formTotals, printedTotalToPrefill } from '@/lib/services/formTotals';
 
 // ── GSTIN validation regex ──────────────────────────────────────────────────
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
@@ -136,6 +137,7 @@ export default function InvoiceForm({
         invoiceType: 'tax_invoice' as InvoiceType,
         placeOfSupply: '',
         reverseCharge: false,
+        sezSupply: false,
     });
 
     const [lineItems, setLineItems] = useState<LineItem[]>([
@@ -155,6 +157,10 @@ export default function InvoiceForm({
         },
     ]);
 
+    // Kept as typed text so an empty box stays empty rather than becoming 0.
+    const [otherCharges, setOtherCharges] = useState('');
+    const [printedTotal, setPrintedTotal] = useState('');
+
     const [collapsedItems, setCollapsedItems] = useState<Set<number>>(new Set());
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [formReady, setFormReady] = useState(false);
@@ -170,7 +176,13 @@ export default function InvoiceForm({
             buyerGSTIN: initialData.buyerGSTIN || prev.buyerGSTIN,
             supplierName: initialData.supplierName || prev.supplierName,
             buyerName: initialData.buyerName || prev.buyerName,
+            invoiceType: initialData.invoiceType ?? prev.invoiceType,
+            placeOfSupply: initialData.placeOfSupply || prev.placeOfSupply,
+            reverseCharge: initialData.reverseCharge ?? prev.reverseCharge,
+            sezSupply: initialData.sezSupply ?? prev.sezSupply,
         }));
+        setOtherCharges(initialData.otherCharges ? String(initialData.otherCharges) : '');
+        setPrintedTotal(String(printedTotalToPrefill(initialData) ?? ''));
         if (initialData.lineItems && initialData.lineItems.length > 0) {
             setLineItems(initialData.lineItems);
         }
@@ -217,9 +229,11 @@ export default function InvoiceForm({
     };
 
     // Calculate totals
-    const taxableTotalAmount = lineItems.reduce((sum, item) => sum + item.taxableAmount, 0);
-    const totalTaxAmount = lineItems.reduce((sum, item) => sum + item.cgst + item.sgst + item.igst, 0);
-    const invoiceTotalAmount = taxableTotalAmount + totalTaxAmount;
+    const totals = formTotals(
+        lineItems,
+        Number(otherCharges) || 0,
+        printedTotal.trim() === '' ? null : Number(printedTotal)
+    );
 
     const addLineItem = () => {
         setLineItems([
@@ -232,7 +246,7 @@ export default function InvoiceForm({
                 rate: 0,
                 taxableAmount: 0,
                 taxRate: 18,
-                taxType: isSameState ? 'CGST_SGST' : 'IGST',
+                taxType: isSameState && !formData.sezSupply ? 'CGST_SGST' : 'IGST',
                 cgst: 0,
                 sgst: 0,
                 igst: 0,
@@ -324,12 +338,11 @@ export default function InvoiceForm({
             supplierName: formData.supplierName,
             buyerName: formData.buyerName,
             lineItems,
-            taxableTotalAmount,
-            totalTaxAmount,
-            invoiceTotalAmount,
+            ...totals,
             invoiceType: formData.invoiceType,
             placeOfSupply: formData.placeOfSupply,
             reverseCharge: formData.reverseCharge,
+            sezSupply: formData.sezSupply,
         };
         try {
             await onSubmit(invoiceData);
@@ -523,6 +536,23 @@ export default function InvoiceForm({
 
                     {/* Reverse Charge */}
                     <div className="md:col-span-2">
+                        <div className="flex items-start gap-3 p-3 rounded-lg border-2 border-transparent bg-muted/40">
+                            <input
+                                type="checkbox"
+                                id="sezSupply"
+                                checked={formData.sezSupply}
+                                onChange={(e) => setFormData({ ...formData, sezSupply: e.target.checked })}
+                                className="mt-1 h-4 w-4"
+                            />
+                            <div>
+                                <label htmlFor="sezSupply" className="font-medium cursor-pointer text-sm">
+                                    Supply to or by an SEZ unit
+                                </label>
+                                <p className="text-xs text-muted-foreground mt-0.5">
+                                    These use IGST even when both sides are in the same state, so choose IGST on each line.
+                                </p>
+                            </div>
+                        </div>
                         <div className={`flex items-start gap-3 p-3 rounded-lg border-2 transition-colors ${formData.reverseCharge ? 'border-amber-400 bg-amber-50' : 'border-transparent bg-muted/40'}`}>
                             <input
                                 type="checkbox"
@@ -641,7 +671,7 @@ export default function InvoiceForm({
                                                     onChange={(e) => updateLineItem(index, 'taxRate', Number(e.target.value))}
                                                     className="w-full h-10 px-3 rounded-md border border-input bg-background mt-1 text-sm"
                                                 >
-                                                    {VALID_GST_RATES.map((rate) => (
+                                                    {[...VALID_GST_RATES, ...Object.keys(SPECIAL_GST_RATES).map(Number)].sort((a, b) => a - b).map((rate) => (
                                                         <option key={rate} value={rate}>{rate}%</option>
                                                     ))}
                                                 </select>
@@ -771,16 +801,43 @@ export default function InvoiceForm({
                 <div className="space-y-2">
                     <div className="flex justify-between items-center py-1">
                         <span className="text-muted-foreground text-sm">Taxable Total</span>
-                        <span className="font-semibold tabular-nums">₹{taxableTotalAmount.toFixed(2)}</span>
+                        <span className="font-semibold tabular-nums">₹{totals.taxableTotalAmount.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between items-center py-1">
                         <span className="text-muted-foreground text-sm">Tax Total</span>
-                        <span className="font-semibold tabular-nums text-blue-600">₹{totalTaxAmount.toFixed(2)}</span>
+                        <span className="font-semibold tabular-nums text-blue-600">₹{totals.totalTaxAmount.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between items-center gap-4 py-1">
+                        <Label htmlFor="otherCharges" className="text-muted-foreground text-sm font-normal">
+                            Cess, TCS, round-off (optional)
+                        </Label>
+                        <Input
+                            id="otherCharges"
+                            type="number"
+                            step="0.01"
+                            className="w-32 text-right"
+                            value={otherCharges}
+                            onChange={(e) => setOtherCharges(e.target.value)}
+                        />
+                    </div>
+                    <div className="flex justify-between items-center gap-4 py-1">
+                        <Label htmlFor="printedTotal" className="text-muted-foreground text-sm font-normal">
+                            Total printed on the bill (optional)
+                        </Label>
+                        <Input
+                            id="printedTotal"
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            className="w-32 text-right"
+                            value={printedTotal}
+                            onChange={(e) => setPrintedTotal(e.target.value)}
+                        />
                     </div>
                     <Separator className="my-2" />
                     <div className="flex justify-between items-center py-1">
                         <span className="text-lg font-bold">Invoice Total</span>
-                        <span className="text-2xl font-bold text-primary tabular-nums">₹{invoiceTotalAmount.toFixed(2)}</span>
+                        <span className="text-2xl font-bold text-primary tabular-nums">₹{totals.invoiceTotalAmount.toFixed(2)}</span>
                     </div>
                 </div>
             </Card>

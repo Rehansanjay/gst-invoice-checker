@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { invoiceDataSchema } from '@/lib/schemas';
-import { ParsedInvoice, LineItem } from '@/types';
+import { buildExtractedInvoice, extractedInvoiceSchema } from '@/lib/services/extractedInvoice';
+import { ParsedInvoice } from '@/types';
 
 const GEMINI_MODEL = 'gemini-2.5-flash';
 const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
@@ -10,32 +10,10 @@ const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/
 const ALLOWED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
-// ── Shape Gemini must return — line items only; totals are recomputed below
-// rather than trusted from the model, so a hallucinated total never reaches
-// the validator. ─────────────────────────────────────────────────────────
-const extractedLineItemSchema = z.object({
-    description: z.string().optional().default(''),
-    hsnCode: z.string().optional().default(''),
-    quantity: z.number().optional().default(1),
-    rate: z.number().optional().default(0),
-    taxRate: z.number().optional().default(18),
-    taxType: z.enum(['CGST_SGST', 'IGST']).optional(),
-});
-
-const extractedInvoiceSchema = z.object({
-    invoiceNumber: z.string().optional().default(''),
-    invoiceDate: z.string().optional().default(''), // YYYY-MM-DD
-    supplierGSTIN: z.string().optional().default(''),
-    buyerGSTIN: z.string().optional().default(''),
-    supplierName: z.string().optional().default(''),
-    buyerName: z.string().optional().default(''),
-    invoiceType: z
-        .enum(['tax_invoice', 'bill_of_supply', 'credit_note', 'debit_note', 'export_invoice'])
-        .optional(),
-    placeOfSupply: z.string().optional().default(''),
-    reverseCharge: z.boolean().optional().default(false),
-    lineItems: z.array(extractedLineItemSchema).max(500).optional().default([]),
-});
+// Shape Gemini must return. Amounts are nullable on purpose: null means "not
+// printed", which must stay distinct from a printed zero. What happens to them
+// is decided in lib/services/extractedInvoice.ts.
+const AMOUNT = (description: string) => ({ type: 'number', nullable: true, description });
 
 const GEMINI_RESPONSE_SCHEMA = {
     type: 'object',
@@ -52,6 +30,7 @@ const GEMINI_RESPONSE_SCHEMA = {
         },
         placeOfSupply: { type: 'string', description: '2-digit GST state code' },
         reverseCharge: { type: 'boolean' },
+        sezSupply: { type: 'boolean', description: 'true only if the invoice says it is a supply to or by an SEZ unit or developer' },
         lineItems: {
             type: 'array',
             items: {
@@ -59,14 +38,22 @@ const GEMINI_RESPONSE_SCHEMA = {
                 properties: {
                     description: { type: 'string' },
                     hsnCode: { type: 'string' },
-                    quantity: { type: 'number' },
-                    rate: { type: 'number', description: 'price per unit, excluding tax' },
-                    taxRate: { type: 'number', description: 'GST % such as 5, 12, 18, 28' },
+                    quantity: AMOUNT('quantity as printed'),
+                    rate: AMOUNT('price per unit as printed, excluding tax'),
+                    taxableAmount: AMOUNT('taxable value of the line as printed, after discount'),
+                    taxRate: AMOUNT('total GST % as printed: CGST % + SGST %, or IGST %'),
                     taxType: { type: 'string', enum: ['CGST_SGST', 'IGST'] },
+                    cgst: AMOUNT('CGST amount printed on this line'),
+                    sgst: AMOUNT('SGST or UTGST amount printed on this line'),
+                    igst: AMOUNT('IGST amount printed on this line'),
                 },
-                required: ['description', 'rate', 'taxRate'],
+                required: ['description'],
             },
         },
+        taxableTotalAmount: AMOUNT('total taxable value as printed'),
+        totalTaxAmount: AMOUNT('total GST as printed: CGST + SGST totals, or the IGST total'),
+        otherCharges: AMOUNT('sum of cess, TCS and round-off printed outside the GST; negative if deducted'),
+        invoiceTotalAmount: AMOUNT('grand total as printed'),
     },
     required: ['invoiceNumber', 'invoiceDate', 'supplierGSTIN', 'lineItems'],
 };
@@ -75,35 +62,11 @@ const EXTRACTION_PROMPT = `You are reading a photo or PDF of an Indian GST invoi
 - GSTINs are 15 characters: 2-digit state code, 10-character PAN, entity code, "Z", checksum. Copy digits/letters carefully; do not guess a GSTIN that is not visible.
 - invoiceDate must be YYYY-MM-DD. Convert from whatever format is printed.
 - taxType is "CGST_SGST" if the invoice shows separate CGST and SGST lines, or "IGST" if it shows IGST.
-- rate is the per-unit price before tax. quantity defaults to 1 if not itemized.
-- If a field is not visible or not printed, leave it as an empty string / 0 — never invent a value.
+- Copy every amount exactly as printed, even if the arithmetic on the invoice is wrong. This tool exists to find those mistakes: never calculate, correct or round an amount.
+- If an amount is not printed, return null. Return 0 only when 0 is printed.
+- CGST and SGST are often printed only in the summary. Then leave the line's tax amounts null and fill in totalTaxAmount.
+- If any other field is not visible, leave it as an empty string — never invent a value.
 - Return one lineItems entry per distinct product/service line on the invoice.`;
-
-function recalcLineItem(item: z.infer<typeof extractedLineItemSchema>, index: number): LineItem {
-    const quantity = item.quantity || 1;
-    const rate = item.rate || 0;
-    const taxableAmount = quantity * rate;
-    const taxRate = item.taxRate || 0;
-    const taxType: 'CGST_SGST' | 'IGST' = item.taxType || 'CGST_SGST';
-    const taxAmount = (taxableAmount * taxRate) / 100;
-    const cgst = taxType === 'CGST_SGST' ? taxAmount / 2 : 0;
-    const sgst = taxType === 'CGST_SGST' ? taxAmount / 2 : 0;
-    const igst = taxType === 'IGST' ? taxAmount : 0;
-    return {
-        lineNumber: index + 1,
-        description: item.description || '',
-        hsnCode: item.hsnCode || '',
-        quantity,
-        rate,
-        taxableAmount,
-        taxRate,
-        taxType,
-        cgst,
-        sgst,
-        igst,
-        totalAmount: taxableAmount + taxAmount,
-    };
-}
 
 /** True once the extraction has enough to skip straight to validation. */
 function isCompleteEnough(invoice: ParsedInvoice): boolean {
@@ -203,39 +166,18 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'Could not read the document' }, { status: 422 });
         }
 
-        const extracted = parseResult.data;
-        const lineItems = extracted.lineItems.length > 0
-            ? extracted.lineItems.map(recalcLineItem)
-            : [];
+        const { invoice, unread } = buildExtractedInvoice(parseResult.data);
 
-        const taxableTotalAmount = lineItems.reduce((sum, i) => sum + i.taxableAmount, 0);
-        const totalTaxAmount = lineItems.reduce((sum, i) => sum + i.cgst + i.sgst + i.igst, 0);
-
-        const invoice: ParsedInvoice = {
-            invoiceNumber: extracted.invoiceNumber,
-            invoiceDate: extracted.invoiceDate,
-            supplierGSTIN: extracted.supplierGSTIN.toUpperCase(),
-            buyerGSTIN: extracted.buyerGSTIN.toUpperCase(),
-            supplierName: extracted.supplierName,
-            buyerName: extracted.buyerName,
-            lineItems,
-            taxableTotalAmount,
-            totalTaxAmount,
-            invoiceTotalAmount: taxableTotalAmount + totalTaxAmount,
-            invoiceType: extracted.invoiceType,
-            placeOfSupply: extracted.placeOfSupply,
-            reverseCharge: extracted.reverseCharge,
-        };
-
-        // Confirm the recomputed invoice still satisfies the shared schema
-        // before telling the client it's complete enough to auto-submit.
+        // Only skip the form when every amount the verdict rests on was read
+        // off the document. Otherwise the person confirms what is missing.
         const schemaCheck = invoiceDataSchema.safeParse(invoice);
-        const complete = schemaCheck.success && isCompleteEnough(invoice);
+        const complete = schemaCheck.success && unread.length === 0 && isCompleteEnough(invoice);
 
         return NextResponse.json({
             success: true,
             extracted: invoice,
             complete,
+            unread,
         });
 
     } catch (error) {

@@ -36,6 +36,9 @@ export const invoiceDataSchema = z.object({
     taxableTotalAmount: z.number().min(0).max(999999999999),
     totalTaxAmount: z.number().min(0).max(999999999999),
     invoiceTotalAmount: z.number().min(0).max(999999999999),
+    // z.object() strips unknown keys, so this has to be listed or an invoice
+    // with cess or round-off is reported as having a wrong total.
+    otherCharges: z.number().min(-999999999999).max(999999999999).optional(),
 
     // ── Compliance fields ────────────────────────────────────────────
     // InvoiceForm collects all three, but z.object() strips unknown keys,
@@ -49,4 +52,5 @@ export const invoiceDataSchema = z.object({
         .optional(),
     placeOfSupply: z.string().max(2).optional().or(z.literal('')),
     reverseCharge: z.boolean().optional(),
+    sezSupply: z.boolean().optional(),
 });

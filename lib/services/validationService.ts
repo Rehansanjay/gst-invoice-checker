@@ -1,6 +1,6 @@
 import { ParsedInvoice, ValidationResult, ValidationCheck } from '@/types';
 import { ALL_RULES } from './validationRules';
-import { normalizeInvoice, generateInvoiceHash } from './normalizeInvoice';
+import { normalizeInvoice, generateInvoiceHash, invoiceIdentity } from './normalizeInvoice';
 import { calculateHealthScore, determineRiskLevel, getScoreBreakdown, generateCheckId } from './scoreEngine';
 
 /**
@@ -21,7 +21,12 @@ export async function validateInvoice(rawInvoice: ParsedInvoice): Promise<Valida
     const invoiceHash = generateInvoiceHash(invoice);
 
     // Step 3: Check cache — return early if same invoice was already validated
-    const cached = resultCache.get(invoiceHash);
+    // Keyed on the whole invoice, not its hash: the hash is 32 bits, and a
+    // collision hands one customer another customer's verdict. The day (in
+    // India) is in the key because some rules depend on it.
+    const dayIST = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const cacheKey = `${dayIST}|${invoiceIdentity(invoice)}`;
+    const cached = resultCache.get(cacheKey);
     if (cached) {
         return { ...cached, processingTimeMs: 0 };
     }
@@ -76,7 +81,7 @@ export async function validateInvoice(rawInvoice: ParsedInvoice): Promise<Valida
     };
 
     // Step 7: Cache result for idempotency
-    resultCache.set(invoiceHash, result);
+    resultCache.set(cacheKey, result);
 
     // Keep cache manageable (max 1000 entries)
     if (resultCache.size > 1000) {
