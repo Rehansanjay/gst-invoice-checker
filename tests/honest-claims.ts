@@ -58,5 +58,22 @@ for (const rel of ['components/ReportViewer.tsx', 'lib/emailService.ts', 'lib/se
 ok('terms still cap liability at the amount paid',
     /shall not exceed the amount you paid us/.test(visibleText('app/(marketing)/terms/page.tsx')));
 
+// Free checks ARE saved: /api/preview-check and /api/bulk-check insert a row, and
+// the database deletes it after 7 or 90 days. Four pages said nothing was stored.
+const pages = (dir: string): string[] => fs.readdirSync(path.join(root, dir), { withFileTypes: true })
+    .flatMap((e) => e.isDirectory() ? pages(`${dir}/${e.name}`) : e.name.endsWith('.tsx') ? [`${dir}/${e.name}`] : []);
+const saysNothingStored = /never written to (our|a) database|not written to our database|written to a database|processed (entirely )?in memory/i;
+const wrong = [...pages('app'), ...pages('components')]
+    .filter((rel) => saysNothingStored.test(visibleText(rel).replace(/\s+/g, ' ')));
+ok('no page says free checks are not stored', wrong.length === 0, wrong);
+const privacy = visibleText('app/(marketing)/privacy/page.tsx').replace(/\s+/g, ' ');
+ok('privacy page gives the 7-day limit', /stored for 7 days/.test(privacy));
+ok('privacy page names Google as a processor of uploads', /Google \(Gemini API\)/.test(privacy));
+
+// "Opens your report at any time" is only true if payment clears the expiry.
+for (const rel of ['lib/services/checkProcessingService.ts', 'app/api/bulk-process-check/route.ts']) {
+    ok(`${rel} keeps a paid check`, /payment_status: 'success'[^}]*auto_delete_at: null/.test(visibleText(rel)));
+}
+
 console.log(`\nhonest-claims: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

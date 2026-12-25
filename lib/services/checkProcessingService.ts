@@ -54,6 +54,10 @@ export async function processInvoiceCheck(
         .update({
             status: 'processing',
             payment_status: 'success',
+            // A quick check is inserted with a 7-day expiry, which nothing
+            // cleared on payment. The nightly cleanup deleted paid reports while
+            // the email promised the link would open them at any time.
+            auto_delete_at: null,
             ...(razorpayPaymentId ? { razorpay_payment_id: razorpayPaymentId } : {}),
         })
         .eq('id', checkId);
